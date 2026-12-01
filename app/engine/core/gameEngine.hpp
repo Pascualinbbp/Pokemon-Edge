@@ -121,6 +121,9 @@ class GameEngine {
 
     bool needsStarter() const { return m_scene.needsStarter(); }
     void chooseStarter(int speciesId) { m_scene.chooseStarter(speciesId); }
+    Scene::StarterOffer starterOffer() const { return m_scene.starterOffer(); }
+    void starterContinue() { m_scene.starterContinue(); }
+    void starterTick(float dt) { m_scene.starterTick(dt); }
 
     // true una sola vez cuando el jugador acaba de hablar con el Profesor Oak sin tener pokémon.
     bool takeStarterRequest() {
@@ -143,6 +146,35 @@ class GameEngine {
         return requested;
     }
     std::vector<Scene::SeedChoice> seedChoices() const { return m_scene.seedChoices(); }
+
+    // true una sola vez cuando el jugador usa la estación de la base (subir de nivel y construir).
+    bool takeBaseRequest() {
+        const bool requested = m_scene.baseRequested;
+        m_scene.baseRequested = false;
+        return requested;
+    }
+    int baseFocus() const { return m_scene.baseFocus; } // -1: la estación de la base; si no, la mesa de trabajo usada
+    Scene::BaseUpgrade baseUpgrade() const { return m_scene.baseUpgrade(); }
+    bool upgradeBase() { return m_scene.upgradeBase(); }
+    Scene::StationInfo stationInfo(int index) const { return m_scene.stationInfo(index); }
+    bool upgradeStation(int index) { return m_scene.upgradeStation(index); }
+    bool setStationOutput(int index, int nodeId) { return m_scene.setStationOutput(index, nodeId); }
+    int removeTool() const { return m_scene.removeTool(); }
+    // Modo construcción: la partida sigue (los trabajadores trabajan) pero el jugador no se mueve; la cámara pasa a ser cenital y libre.
+    bool enterBuild() { return m_scene.enterBuild(); }
+    void exitBuild() { m_scene.exitBuild(); }
+    void updateBuild(float dt, const Base::BuildInput& input) {
+        const InputState idle;
+        m_scene.dayCycle.update(dt);
+        m_scene.update(dt, idle);
+        m_scene.updateBuild(dt, input);
+    }
+    std::vector<Scene::ToolInfo> buildTools() const { return m_scene.buildTools(); }
+    const Base::BuildState& buildState() const { return m_scene.build; }
+    int baseLevel() const { return m_scene.baseLevel(); }
+    int baseWorkers() const { return m_scene.baseWorkers(); }
+    int materialCount(int materialId) const { return m_scene.materialCount(materialId); }
+    std::string materialName(int materialId) const { return m_scene.materialName(materialId); }
     void plantSeed(int crop) { m_scene.plantSeed(crop); }
 
     // Combate por turnos y aprendizaje de movimientos (la interfaz abre su pantalla y la partida queda congelada).

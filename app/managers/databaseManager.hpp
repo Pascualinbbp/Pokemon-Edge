@@ -4,6 +4,8 @@
 #include "../engine/audio/radio.hpp"
 #include "../engine/world/style/styleRegistry.hpp"
 #include "../daos/abilityDao.hpp"
+#include "../daos/baseDao.hpp"
+#include "../daos/settingDao.hpp"
 #include "../daos/statusDao.hpp"
 #include "../daos/moveDao.hpp"
 #include "../daos/natureDao.hpp"
@@ -38,6 +40,12 @@ class DatabaseManager {
         data.rewards = rewards.findAll();
         data.chests = rewards.findChests();
         data.nodes = ResourceNodeDao().findAll();
+        data.settings = SettingDao().findAll();
+        data.starterFallbacks = SettingDao().findStarterFallbacks();
+        const BaseDao base;
+        data.baseLevels = base.findLevels();
+        data.stations = base.findStations();
+        data.plantables = base.findPlantables();
         data.species = PokemonSpeciesDao().findAll();
         data.abilities = AbilityDao().findAll();
         data.normalizeAbilities();

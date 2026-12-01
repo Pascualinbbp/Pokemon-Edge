@@ -1,67 +1,70 @@
 #pragma once
 #include <algorithm>
 #include <cstdio>
-#include <random>
-#include <map>
-#include <set>
+#include <string>
 #include <vector>
 #include "imgui.h"
 #include "../gameState.hpp"
 #include "../style/guiCards.hpp"
 #include "../style/guiStyle.hpp"
 #include "../style/icons/itemIcon.hpp"
-#include "../../models/gameData.hpp"
+#include "../../engine/core/gameEngine.hpp"
 
-// Elección del pokémon inicial al empezar una partida nueva: uno de los que marca la base de datos (starter).
-// Pasado un tiempo se va retirando uno al azar (uno cada DROP_INTERVAL s, sean 3 o 15; sin barras ni avisos); si se acaban, se ofrecen Pichu y Eevee.
+// Conversación con el Profesor Oak para elegir al pokémon inicial. Lo que se ofrece son las pokéballs que quedan en la máquina del inicio (un entrenador se va llevando
+// iniciales al azar mientras el jugador no habla con Oak). Si no queda ninguna, Oak explica que el jugador llega tarde y de la máquina salen las pokéballs de reserva.
 // Devuelve el id de la especie elegida cuando el jugador la confirma, o -1 mientras tanto.
 namespace StarterComponent {
     namespace detail {
         inline int selected = -1; // id de la especie marcada
-        inline constexpr double DROP_INTERVAL = 8.0;          // segundos entre descartes
-        inline constexpr const char* FALLBACK[] = { "Pichu", "Eevee" };
-        inline std::set<int> discarded;                       // ids descartados por el tiempo
-        inline float elapsed = 0.0f;                          // segundos desde el último descarte
+        inline int stage = 0;     // 0 = Oak habla, 1 = elegir
+        inline int page = 0;      // línea de Oak
 
-        inline void reset() { selected = -1; discarded.clear(); elapsed = 0.0f; }
+        inline void reset() { selected = -1; stage = 0; page = 0; }
 
-        // Las especies que se pueden elegir ahora; 'fallback' = se acabaron las iniciales y se ofrecen las de reserva.
-        inline std::vector<const PokemonSpecies*> offered(const GameData& data, bool& fallback) {
-            std::vector<const PokemonSpecies*> out;
-            for (const PokemonSpecies& species : data.species) if (species.starter && !discarded.count(species.id)) out.push_back(&species);
-            fallback = out.empty();
-            if (fallback) {
-                for (const char* name : FALLBACK) for (const PokemonSpecies& species : data.species) if (species.name == name) { out.push_back(&species); break; }
-                if (out.empty()) for (const PokemonSpecies& species : data.species) if (species.starter) { out.push_back(&species); break; }
-            }
-            return out;
+        // Lo que dice Oak antes de dejar elegir.
+        inline std::vector<std::string> lines(const Scene::StarterOffer& offer) {
+            if (offer.late) return {
+                "¡Vaya, has llegado tarde! Mi ayudante ha ido cogiendo los pokémon iniciales uno a uno y ya no queda ninguno en la máquina.",
+                "Pero no te vayas con las manos vacías, ¡mira! La máquina acaba de sacar dos pokéballs nuevas. ¡Elige una de ellas!" };
+            if (offer.taken > 0) return { "Mi ayudante se ha llevado " + std::to_string(offer.taken) + " de los iniciales, pero todavía quedan estos. ¡Elige al que será tu compañero!" };
+            return { "¡Aquí están los pokémon iniciales! Elige al que será tu compañero." };
         }
     }
 
-    inline int render(const GameData& data) {
-        ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 190));
-
+    inline int render(GameEngine& engine) {
+        const GameData& data = engine.data();
+        engine.starterTick((std::min)(ImGui::GetIO().DeltaTime, 0.25f)); // las pokéballs de reserva salen de la máquina mientras se ve la escena
+        const Scene::StarterOffer offer = engine.starterOffer();
         const ImVec2 screen = ImGui::GetIO().DisplaySize;
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        GuiCards::centeredText(dl, ImVec2(screen.x * 0.5f, 70.0f), IM_COL32(255, 255, 255, 255), "ELIGE A TU POKÉMON INICIAL", 1.8f);
 
-        bool fallback = false;
-        std::vector<const PokemonSpecies*> offered = detail::offered(data, fallback);
-        if (!fallback) {
-            detail::elapsed += (std::min)(ImGui::GetIO().DeltaTime, 0.25f); // un tramo largo sin dibujar nunca descarta varios a la vez
-            if (detail::elapsed >= static_cast<float>(detail::DROP_INTERVAL)) { // pasado el tiempo se retira UNO al azar y vuelve a contar
-                static std::mt19937 random{ std::random_device{}() };
-                const PokemonSpecies* gone = offered[std::uniform_int_distribution<size_t>(0, offered.size() - 1)(random)];
-                if (detail::selected == gone->id) detail::selected = -1;
-                detail::discarded.insert(gone->id);
-                detail::elapsed = 0.0f;
-                offered = detail::offered(data, fallback);
+        if (detail::stage == 0) { // Oak habla: cuadro de diálogo abajo, la máquina se ve detrás
+            const std::vector<std::string> lines = detail::lines(offer);
+            const float w = (std::min)(860.0f, screen.x - 80.0f), h = 150.0f;
+            const ImVec2 a((screen.x - w) * 0.5f, screen.y - h - 40.0f), b(a.x + w, a.y + h);
+            GuiCards::panel(dl, a, b);
+            GuiCards::text(dl, ImVec2(a.x + 24.0f, a.y + 16.0f), IM_COL32(255, 215, 90, 255), "Profesor Oak", 1.1f);
+            ImGui::SetCursorScreenPos(ImVec2(a.x + 24.0f, a.y + 46.0f));
+            ImGui::PushTextWrapPos(b.x - 24.0f);
+            ImGui::TextUnformatted(lines[static_cast<size_t>((std::min)(detail::page, static_cast<int>(lines.size()) - 1))].c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::SetCursorScreenPos(ImVec2(b.x - 190.0f, b.y - 54.0f));
+            if (GuiCards::button("##starterNext", "CONTINUAR", ImVec2(170.0f, 40.0f), true, IM_COL32(40, 150, 120, 255))) {
+                if (++detail::page >= static_cast<int>(lines.size())) {
+                    if (offer.late) engine.starterContinue(); // salen las pokéballs de reserva
+                    detail::stage = 1;
+                }
             }
+            return -1;
         }
+
+        ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, 0.0f), screen, IM_COL32(0, 0, 0, 190));
+        GuiCards::centeredText(dl, ImVec2(screen.x * 0.5f, 70.0f), IM_COL32(255, 255, 255, 255), "ELIGE A TU POKÉMON INICIAL", 1.8f);
+        const std::vector<const PokemonSpecies*>& offered = offer.species;
         const int count = static_cast<int>(offered.size());
         if (count == 0) return -1;
         if (detail::selected >= 0 && std::none_of(offered.begin(), offered.end(), [](const PokemonSpecies* sp) { return sp->id == detail::selected; })) detail::selected = -1;
-        if (fallback) GuiCards::centeredText(dl, ImVec2(screen.x * 0.5f, 110.0f), IM_COL32(255, 215, 90, 255), "Ninguno de los iniciales ha esperado: elige uno de reserva", 1.0f);
+        if (offer.late) GuiCards::centeredText(dl, ImVec2(screen.x * 0.5f, 110.0f), IM_COL32(255, 215, 90, 255), "Ninguno de los iniciales ha esperado: elige uno de reserva", 1.0f);
 
         constexpr float CARD_H = 300.0f, GAP = 30.0f;
         const float CARD_W = (std::min)(250.0f, (screen.x - 80.0f - static_cast<float>(count - 1) * GAP) / static_cast<float>(count)); // con más iniciales las tarjetas se estrechan para caber

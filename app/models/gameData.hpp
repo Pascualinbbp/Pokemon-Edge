@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +24,7 @@
 #include "pokemon/pokemonType.hpp"
 #include "pokemon/pokemonSpecies.hpp"
 #include "world/resourceNodeType.hpp"
+#include "world/station.hpp"
 #include "pokemon/skill.hpp"
 #include "items/tool.hpp"
 #include "items/trainingItem.hpp"
@@ -53,6 +55,11 @@ struct GameData {
     std::vector<ResourceNodeType> nodes;
     std::vector<DexReward> dexRewards;
     std::vector<Habitat> habitats;
+    std::vector<int> starterFallbacks; // especies que se ofrecen cuando se acaban los iniciales (tabla starter_fallback)
+    std::map<std::string, double> settings; // tabla game_setting (clave -> valor)
+    std::vector<BaseLevel> baseLevels;
+    std::vector<StationType> stations;
+    std::vector<Plantable> plantables;
     std::vector<Weather> weathers;
     std::vector<WeatherFusion> fusions;
 
@@ -113,6 +120,11 @@ struct GameData {
     const PokemonSpecies* speciesById(int id) const { return find(species, id); }
     const Habitat* habitat(int id) const { return find(habitats, id); }
     const Weather* weather(int id) const { return find(weathers, id); }
+    float setting(const std::string& key, float fallback) const { const auto it = settings.find(key); return it == settings.end() ? fallback : static_cast<float>(it->second); }
+    const StationType* station(int id) const { return find(stations, id); }
+    const BaseLevel* baseLevel(int level) const { for (const BaseLevel& l : baseLevels) if (l.level == level) return &l; return nullptr; }
+    int maxBaseLevel() const { int top = 0; for (const BaseLevel& l : baseLevels) top = l.level > top ? l.level : top; return top; }
+    const Plantable* plantable(int nodeId) const { for (const Plantable& p : plantables) if (p.nodeId == nodeId) return &p; return nullptr; }
 
     int habitatIndex(int id) const {
         for (size_t i = 0; i < habitats.size(); ++i) if (habitats[i].id == id) return static_cast<int>(i);

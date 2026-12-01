@@ -146,8 +146,12 @@ class Renderer3D {
     void addGeysers(const Scene& scene, float time);
     void addUnderground(const Scene& scene); // decorado de las galerías cercanas (estalactitas, raíles, lámparas...) y sus luces
     void addChest(const Chest& chest);
-    void addPlot(const Crops::Plot& plot);
+    void addPlot(const Crops::Plot& plot, float size);
+    void addStation(const Scene& scene);
+    void addWorkTables(const Scene& scene);
+    void addBuildGhost(const Scene& scene);
     void addNode(const ResourceNode& node);
+    const GameData* m_stageData = nullptr; // datos del juego del fotograma actual (solo lectura)
     void addGroundItem(const GroundItem& item);
     void addFruit(const Fruit& fruit);
     void addArena(const Scene& scene);
@@ -157,7 +161,9 @@ class Renderer3D {
     void addPortal(const Portal& portal, const DirectX::XMFLOAT3& accent);
     void addFarm(const Scene& scene);
     void addProfessor(const Scene& scene);
+    void addPerson(const DirectX::XMFLOAT3& p, float yaw, const DirectX::XMFLOAT3& outfit);
     void addTrainers(const Scene& scene);
+    void addStarterMachine(const Scene& scene);
     void addBattle(const Scene& scene);
     void addCreature(const DirectX::XMFLOAT3& position, float size, float yaw, int speciesId, bool shiny);
     void setObject(ID3D11DeviceContext* context, DirectX::CXMMATRIX world, DirectX::CXMMATRIX worldViewProj,
@@ -208,6 +214,7 @@ class Renderer3D {
     ID3D11DeviceContext* m_context = nullptr; // el de render(): lo usan los modelos con huesos al colocarse
     bool m_worldBuilt = false;
     unsigned m_worldSeed = 0;
+    DirectX::XMFLOAT3 m_focus = {}; // posición del jugador en el último frame (el detalle de los árboles cuenta la distancia a la cámara y al jugador: los de al lado nunca se ven lejanos)
     DirectX::XMFLOAT3 m_eye = {}; // posición de la cámara en el último frame (recorte del terreno)
     float m_glow = 0.0f;   // cuánto brilla el jugador (Bioluminiscencia), 0..1
     float m_darkness = 0.0f;      // oscuridad actual (suave al entrar y salir de cuevas)

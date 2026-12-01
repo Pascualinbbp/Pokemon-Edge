@@ -1154,7 +1154,8 @@ void Renderer3D::collect(const Scene& scene) {
     }
 
     for (const Chest& chest : scene.chests.entities) addChest(chest);
-    for (const Crops::Plot& plot : scene.plots) addPlot(plot);
+    m_stageData = &scene.data(); // addNode lee de ahí las etapas de crecimiento de cada planta (tabla plantable)
+    if (scene.atFarm()) { addStation(scene); addWorkTables(scene); addBuildGhost(scene); }
     for (const ResourceNode& node : scene.nodes) {
         const float dx = node.body.position.x - p.x, dz = node.body.position.z - p.z;
         if (scene.battle) { // en el combate por turnos la zona de combate queda despejada
@@ -1173,6 +1174,7 @@ void Renderer3D::collect(const Scene& scene) {
     addFarm(scene);
     CRASH_AT();
     addProfessor(scene);
+    addStarterMachine(scene);
     CRASH_AT();
     addTrainers(scene);
     CRASH_AT();
@@ -1489,7 +1491,8 @@ void Renderer3D::addNode(const ResourceNode& node) {
             const float lo = stage == 1 ? 0.0f : 0.3f, hi = 1.0f;
             const float s = stage == 3 ? 1.0f : (0.85f + 0.15f * std::clamp((t - lo) / (hi - lo), 0.0f, 1.0f)); // crece un poco dentro de cada etapa
             const float ex = p.x - m_eye.x, ez = p.z - m_eye.z;
-            const float d = std::sqrt(ex * ex + ez * ez);
+            const float fx = p.x - m_focus.x, fz = p.z - m_focus.z;
+            const float d = (std::min)(std::sqrt(ex * ex + ez * ez), std::sqrt(fx * fx + fz * fz));
             const XMMATRIX& at = base;
             // Tres niveles de detalle (completo, medio y lejano) con fundido entre ellos para que no se note el cambio; la sombra usa siempre uno barato.
             const float s1 = stage >= 2 ? std::clamp((d - (kLod1 - kLodBand1)) / (2.0f * kLodBand1), 0.0f, 1.0f) : 0.0f;
@@ -1640,7 +1643,8 @@ void Renderer3D::addNode(const ResourceNode& node) {
     }
 
     if (look.shape == Shape::CROP) { // cultivo: crece desde brotes hasta su tamaño; al madurar enseña lo que se recoge
-        if (const int stages = Crops::stagesOf(node.typeId()); stages > 0) { // modelo .glb por etapa de crecimiento (assets/models/crops/<nodo>_<etapa>.glb)
+        if (const Plantable* plant = m_stageData ? m_stageData->plantable(node.typeId()) : nullptr; plant && plant->stages > 0) {
+            const int stages = plant->stages; // modelo .glb por etapa de crecimiento (assets/models/crops/<nodo>_<etapa>.glb)
             const int stage = (std::min)(stages - 1, static_cast<int>(g * stages));
             if (const RenderModel* model = m_models.get(m_device, "crops/" + std::to_string(node.typeId()) + "_" + std::to_string(stage + 1), false)) {
                 const XMFLOAT3 c = model->center();
@@ -1866,25 +1870,52 @@ void Renderer3D::addProfessor(const Scene& scene) {
     part({ 0.33f, 0.12f, 0.33f }, { 0.0f, 1.83f, -0.02f }, hair);                  // pelo
 }
 
-// Entrenadores de prueba: como el profesor (cubos), con la ropa de su color, siempre mirando al jugador.
+// Un personaje de cubos (como el profesor): piernas, chaqueta del color dado, cabeza y gorra. 'yaw' = hacia dónde mira.
+void Renderer3D::addPerson(const XMFLOAT3& p, float yaw, const XMFLOAT3& outfit) {
+    const XMMATRIX place = XMMatrixRotationY(yaw) * XMMatrixTranslation(p.x, p.y, p.z);
+    const auto part = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT3& color) {
+        add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(at.x, at.y, at.z) * place, { color.x, color.y, color.z, 0.0f });
+    };
+    const XMFLOAT3 skin = { 0.93f, 0.76f, 0.60f }, pants = { 0.22f, 0.24f, 0.32f }, hat = { outfit.x * 0.7f, outfit.y * 0.7f, outfit.z * 0.7f };
+    part({ 0.17f, 0.80f, 0.20f }, { 0.12f, 0.40f, 0.0f }, pants);
+    part({ 0.17f, 0.80f, 0.20f }, { -0.12f, 0.40f, 0.0f }, pants);
+    part({ 0.50f, 0.66f, 0.28f }, { 0.0f, 1.13f, 0.0f }, outfit);          // chaqueta
+    part({ 0.14f, 0.60f, 0.16f }, { 0.33f, 1.10f, 0.0f }, outfit);          // brazos
+    part({ 0.14f, 0.60f, 0.16f }, { -0.33f, 1.10f, 0.0f }, outfit);
+    part({ 0.30f, 0.30f, 0.30f }, { 0.0f, 1.63f, 0.0f }, skin);             // cabeza
+    part({ 0.34f, 0.12f, 0.34f }, { 0.0f, 1.82f, 0.0f }, hat);              // gorra
+    part({ 0.34f, 0.05f, 0.16f }, { 0.0f, 1.76f, 0.22f }, hat);             // visera
+}
+
+// Entrenadores de prueba: siempre mirando al jugador.
 void Renderer3D::addTrainers(const Scene& scene) {
     const XMFLOAT3& you = scene.player.body.position;
-    for (const Trainer& trainer : scene.trainers) {
-        const XMFLOAT3& p = trainer.body.position;
-        const XMMATRIX place = XMMatrixRotationY(trainer.yawToward(you.x, you.z)) * XMMatrixTranslation(p.x, p.y, p.z);
-        const auto part = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT3& color) {
-            add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(at.x, at.y, at.z) * place, { color.x, color.y, color.z, 0.0f });
-        };
-        const XMFLOAT3 skin = { 0.93f, 0.76f, 0.60f }, pants = { 0.22f, 0.24f, 0.32f }, hat = { trainer.outfit.x * 0.7f, trainer.outfit.y * 0.7f, trainer.outfit.z * 0.7f };
-        part({ 0.17f, 0.80f, 0.20f }, { 0.12f, 0.40f, 0.0f }, pants);
-        part({ 0.17f, 0.80f, 0.20f }, { -0.12f, 0.40f, 0.0f }, pants);
-        part({ 0.50f, 0.66f, 0.28f }, { 0.0f, 1.13f, 0.0f }, trainer.outfit);          // chaqueta
-        part({ 0.14f, 0.60f, 0.16f }, { 0.33f, 1.10f, 0.0f }, trainer.outfit);          // brazos
-        part({ 0.14f, 0.60f, 0.16f }, { -0.33f, 1.10f, 0.0f }, trainer.outfit);
-        part({ 0.30f, 0.30f, 0.30f }, { 0.0f, 1.63f, 0.0f }, skin);                     // cabeza
-        part({ 0.34f, 0.12f, 0.34f }, { 0.0f, 1.82f, 0.0f }, hat);                      // gorra
-        part({ 0.34f, 0.05f, 0.16f }, { 0.0f, 1.76f, 0.22f }, hat);                     // visera
+    for (const Trainer& trainer : scene.trainers) addPerson(trainer.body.position, trainer.yawToward(you.x, you.z), trainer.outfit);
+}
+
+// Máquina de iniciales del punto de partida: pedestal con una bandeja y una pokéball por cada inicial que queda (las de reserva suben desde dentro al salir),
+// y el entrenador que se las va llevando.
+void Renderer3D::addStarterMachine(const Scene& scene) {
+    const StarterMachine& machine = scene.starterMachine;
+    if (!machine.open && machine.balls.empty()) return;
+    const XMFLOAT3& p = StarterMachine::POSITION;
+    const XMFLOAT3& you = scene.player.body.position;
+    const XMMATRIX place = XMMatrixRotationY(std::atan2(you.x - p.x, you.z - p.z)) * XMMatrixTranslation(p.x, p.y, p.z); // el frente mira al jugador
+    const auto part = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT4& color) { add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(at.x, at.y, at.z) * place, color); };
+    part({ 1.9f, 0.25f, 1.3f }, { 0.0f, 0.125f, 0.0f }, { 0.30f, 0.30f, 0.34f, 0.0f });
+    part({ 1.6f, 1.0f, 1.0f }, { 0.0f, 0.75f, 0.0f }, { 0.78f, 0.80f, 0.84f, 0.0f });
+    part({ 1.8f, 0.12f, 1.2f }, { 0.0f, 1.31f, 0.0f }, { 0.22f, 0.24f, 0.30f, 0.0f });
+    for (const float sx : { -1.0f, 1.0f }) { part({ 0.08f, 0.16f, 1.2f }, { sx * 0.86f, 1.42f, 0.0f }, { 0.22f, 0.24f, 0.30f, 0.0f }); part({ 1.8f, 0.16f, 0.08f }, { 0.0f, 1.42f, sx * 0.56f }, { 0.22f, 0.24f, 0.30f, 0.0f }); }
+    part({ 0.9f, 0.22f, 0.05f }, { 0.0f, 0.8f, 0.52f }, { 0.35f, 0.75f, 1.0f, 1.0f }); // pantalla
+    const int count = static_cast<int>(machine.balls.size());
+    const float lift = machine.refilled ? machine.emerge : 1.0f;
+    for (int i = 0; i < count; ++i) {
+        const float x = (count == 1 ? 0.0f : -0.62f + 1.24f * static_cast<float>(i) / static_cast<float>(count - 1)), y = 1.37f + 0.2f * lift - (1.0f - lift) * 0.5f, r = 0.17f * (0.4f + 0.6f * lift);
+        add(m_sphere, XMMatrixScaling(r, r, r) * XMMatrixTranslation(x, y + r, 0.0f) * place, { 0.90f, 0.15f, 0.12f, 0.0f });
+        add(m_cube, XMMatrixScaling(r * 2.02f, r * 0.22f, r * 2.02f) * XMMatrixTranslation(x, y + r, 0.0f) * place, { 0.96f, 0.96f, 0.96f, 0.0f }); // franja blanca
+        add(m_sphere, XMMatrixScaling(r * 0.32f, r * 0.32f, r * 0.32f) * XMMatrixTranslation(x, y + r, r * 0.98f) * place, { 1.0f, 1.0f, 1.0f, 0.6f });   // botón
     }
+    if (machine.npcState != StarterMachine::Npc::GONE) addPerson(machine.npc, machine.npcYaw, { 0.20f, 0.60f, 0.35f });
 }
 
 // Combate por turnos: los dos pokémon frente a frente (con la embestida del que ataca, el temblor del que recibe y el destello del golpe).
@@ -2038,13 +2069,77 @@ Renderer3D::Mesh Renderer3D::createIsland(ID3D11Device* device) {
 }
 
 // Cofre: cuerpo, cerradura y tapa con bisagra atrás; al abrirse suelta chispas del color de su rareza.
-// Tierra labrada de una parcela de cultivo: un cuadrado oscuro con surcos más claros.
-void Renderer3D::addPlot(const Crops::Plot& plot) {
-    const XMMATRIX at = XMMatrixTranslation(plot.position.x, plot.position.y, plot.position.z);
-    const float size = plot.tree ? Crops::TREE_PLOT_SIZE : Crops::PLOT_SIZE; // las parcelas de árbol son más grandes
+// Tierra labrada de un hueco de planta: un cuadrado oscuro con surcos más claros. 'size' = lado del hueco (tabla station_type).
+void Renderer3D::addPlot(const Crops::Plot& plot, float size) {
+    const XMMATRIX at = XMMatrixRotationY(plot.yaw) * XMMatrixTranslation(plot.position.x, plot.position.y, plot.position.z);
     add(m_cube, XMMatrixScaling(size, 0.12f, size) * XMMatrixTranslation(0.0f, 0.06f, 0.0f) * at, { 0.30f, 0.19f, 0.11f, 0.0f });
-    const int rows = plot.tree ? 3 : 1;
-    for (int i = -rows; i <= rows; ++i) add(m_cube, XMMatrixScaling(size * 0.92f, 0.03f, 0.1f) * XMMatrixTranslation(0.0f, 0.125f, i * (plot.tree ? 0.42f : 0.42f)) * at, { 0.40f, 0.27f, 0.16f, 0.0f });
+    const int rows = (std::max)(1, static_cast<int>(size / 0.5f * 0.5f));
+    for (int i = -rows; i <= rows; ++i) add(m_cube, XMMatrixScaling(size * 0.92f, 0.03f, 0.1f) * XMMatrixTranslation(0.0f, 0.125f, i * 0.42f) * at, { 0.40f, 0.27f, 0.16f, 0.0f });
+}
+
+// Estación de la base: pedestal con una pantalla azul y una luz amarilla por cada nivel de la base.
+void Renderer3D::addStation(const Scene& scene) {
+    const XMFLOAT3 p = scene.stationPos();
+    const XMMATRIX at = XMMatrixTranslation(p.x, p.y, p.z);
+    add(m_cube, XMMatrixScaling(1.9f, 0.25f, 1.4f) * XMMatrixTranslation(0.0f, 0.125f, 0.0f) * at, { 0.32f, 0.32f, 0.36f, 0.0f });
+    add(m_cube, XMMatrixScaling(1.3f, 1.2f, 0.8f) * XMMatrixTranslation(0.0f, 0.85f, 0.0f) * at, { 0.55f, 0.57f, 0.62f, 0.0f });
+    add(m_cube, XMMatrixScaling(1.5f, 0.1f, 0.95f) * XMMatrixTranslation(0.0f, 1.5f, 0.0f) * at, { 0.22f, 0.24f, 0.30f, 0.0f });
+    add(m_cube, XMMatrixScaling(1.0f, 0.62f, 0.05f) * XMMatrixRotationX(-0.45f) * XMMatrixTranslation(0.0f, 1.25f, 0.42f) * at, { 0.35f, 0.75f, 1.0f, 1.0f }); // pantalla
+    const int levels = (std::max)(1, scene.data().maxBaseLevel());
+    for (int i = 0; i < levels; ++i) { // una luz por nivel (la del nivel 0 siempre apagada: la base empieza sin nada)
+        const bool lit = i < scene.baseLevel();
+        add(m_cube, XMMatrixScaling(0.16f, 0.16f, 0.1f) * XMMatrixTranslation((-0.5f + 1.0f * (static_cast<float>(i) + 0.5f) / static_cast<float>(levels)), 1.62f, 0.0f) * at, lit ? XMFLOAT4{ 1.0f, 0.85f, 0.25f, 1.0f } : XMFLOAT4{ 0.25f, 0.22f, 0.12f, 0.0f });
+    }
+}
+
+// Mesas de trabajo construidas (tabla station_type): según su oficio una parcela (tierra y huecos) o una mina (grava, marco de madera y rocas), con una luz por nivel.
+void Renderer3D::addWorkTables(const Scene& scene) {
+    for (const Base::Station& st : scene.home.stations) {
+        if (!st.built) continue;
+        const StationType* type = scene.data().station(st.typeId);
+        if (!type) continue;
+        const XMMATRIX at = XMMatrixRotationY(st.yaw) * XMMatrixTranslation(st.position.x, st.position.y, st.position.z);
+        const float half = type->size * 0.5f;
+        if (type->plants()) {
+            add(m_cube, XMMatrixScaling(type->size, 0.08f, type->size) * XMMatrixTranslation(0.0f, 0.04f, 0.0f) * at, type->role == StationType::Role::TREE ? XMFLOAT4{ 0.22f, 0.32f, 0.16f, 0.0f } : XMFLOAT4{ 0.24f, 0.16f, 0.09f, 0.0f });
+            for (const float sx : { -1.0f, 1.0f }) { // vallado de madera
+                add(m_cube, XMMatrixScaling(type->size, 0.22f, 0.12f) * XMMatrixTranslation(0.0f, 0.11f, sx * half) * at, { 0.45f, 0.30f, 0.16f, 0.0f });
+                add(m_cube, XMMatrixScaling(0.12f, 0.22f, type->size) * XMMatrixTranslation(sx * half, 0.11f, 0.0f) * at, { 0.45f, 0.30f, 0.16f, 0.0f });
+            }
+        } else {
+            add(m_cube, XMMatrixScaling(type->size, 0.14f, type->size) * XMMatrixTranslation(0.0f, 0.07f, 0.0f) * at, { 0.36f, 0.34f, 0.32f, 0.0f });
+            for (const float sx : { -1.0f, 1.0f }) add(m_cube, XMMatrixScaling(0.2f, 1.8f, 0.2f) * XMMatrixTranslation(sx * (half - 0.1f), 0.9f, half - 0.1f) * at, { 0.42f, 0.28f, 0.14f, 0.0f });
+            add(m_cube, XMMatrixScaling(type->size, 0.22f, 0.22f) * XMMatrixTranslation(0.0f, 1.8f, half - 0.1f) * at, { 0.50f, 0.34f, 0.18f, 0.0f });
+            add(m_cube, XMMatrixScaling(2.6f, 1.1f, 1.0f) * XMMatrixRotationY(0.15f) * XMMatrixTranslation(0.0f, 0.65f, -half + 0.6f) * at, { 0.45f, 0.44f, 0.46f, 0.0f });
+            add(m_cube, XMMatrixScaling(1.6f, 0.9f, 0.8f) * XMMatrixRotationY(-0.2f) * XMMatrixTranslation(-0.3f, 1.55f, -half + 0.6f) * at, { 0.52f, 0.51f, 0.53f, 0.0f });
+        }
+        for (int i = 0; i < type->maxLevel(); ++i) // una luz por nivel de la mesa
+            add(m_cube, XMMatrixScaling(0.18f, 0.18f, 0.18f) * XMMatrixTranslation(-half + 0.35f + 0.3f * static_cast<float>(i), type->plants() ? 0.34f : 2.05f, -half + 0.15f) * at, i < st.level ? XMFLOAT4{ 1.0f, 0.85f, 0.25f, 1.0f } : XMFLOAT4{ 0.25f, 0.22f, 0.12f, 0.0f });
+    }
+    for (const Crops::Plot& plot : scene.plots) {
+        if (!plot.built || plot.ore) continue;
+        if (const StationType* type = scene.data().station(plot.type)) addPlot(plot, type->slotSize);
+    }
+}
+
+// Modo construcción: la pieza elegida sobre el suelo (verde = se puede colocar, rojo = no) o, al retirar, la construcción señalada.
+void Renderer3D::addBuildGhost(const Scene& scene) {
+    const Base::BuildState& build = scene.build;
+    if (!build.active || !build.hasGhost) return;
+    const float y = Physics::World::START_HEIGHT;
+    const XMFLOAT4 color = build.valid ? XMFLOAT4{ 0.25f, 1.0f, 0.35f, 1.0f } : XMFLOAT4{ 1.0f, 0.3f, 0.25f, 1.0f };
+    if (build.tool >= static_cast<int>(scene.data().stations.size())) { // retirar
+        if (build.target < 0) return;
+        const Base::Station& st = scene.home.stations[static_cast<size_t>(build.target)];
+        const StationType* type = scene.data().station(st.typeId);
+        const float size = type ? type->size : 2.0f;
+        add(m_cube, XMMatrixScaling(size + 0.3f, 0.2f, size + 0.3f) * XMMatrixRotationY(st.yaw) * XMMatrixTranslation(st.position.x, y + 0.1f, st.position.z), color, false);
+        return;
+    }
+    const float size = scene.data().stations[static_cast<size_t>(build.tool)].size;
+    const XMMATRIX at = XMMatrixRotationY(build.ghostYaw) * XMMatrixTranslation(build.ghostX, y, build.ghostZ);
+    add(m_cube, XMMatrixScaling(size, 0.16f, size) * XMMatrixTranslation(0.0f, 0.08f, 0.0f) * at, color, false);
+    add(m_cube, XMMatrixScaling(0.16f, 1.2f, 0.16f) * XMMatrixTranslation(size * 0.5f, 0.6f, size * 0.5f) * at, color, false); // esquina de referencia: marca hacia dónde mira la pieza
 }
 
 void Renderer3D::addChest(const Chest& chest) {
@@ -2375,13 +2470,14 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
     const XMFLOAT3& player = scene.player.body.position;
     Environment env;
     env.eye = scene.camera.eye(player);
-    env.focus = player;
+    env.focus = scene.camera.free() ? scene.camera.focus(player) : player; // en el modo construcción las sombras siguen a la cámara
     env.tide = scene.world.tide;
     env.underwater = scene.player.diving() && env.eye.y < scene.world.waterLevel(env.eye.x, env.eye.z, scene.player.body.feet());
     env.worldRadius = scene.habitats.radius();
     m_darkness += (scene.habitats.darkness(player.x, player.z, scene.player.body.feet()) - m_darkness) * 0.08f;
     env.darkness = m_darkness;
     m_eye = env.eye;
+    m_focus = env.focus;
 
     const DayCycle::Lighting light = scene.dayCycle.lighting();
     {   // Bioluminiscencia: solo brilla donde hay muy poca luz (cuevas, de noche cerrada o en lo hondo del agua) y se enciende y apaga poco a poco

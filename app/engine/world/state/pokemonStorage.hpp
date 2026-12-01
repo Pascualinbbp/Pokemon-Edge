@@ -56,7 +56,7 @@ class PokemonStorage {
     public:
     static constexpr int TEAM_SIZE = 6;
     static constexpr int PC_CAPACITY = 120;
-    static constexpr int FARM_SLOTS = 2; // pokémon que pueden trabajar en el hogar
+    static constexpr int FARM_SLOTS = 8; // máximo de pokémon que pueden trabajar en el hogar (con el nivel de la base más alto)
 
     enum class LevelResult { NONE, LEVELED, EVOLVED };
 
@@ -89,7 +89,9 @@ class PokemonStorage {
     const std::vector<OwnedPokemon>& team() const { return m_team; }
     const std::vector<OwnedPokemon>& pc() const { return m_pc; }
     const std::vector<OwnedPokemon>& farm() const { return m_farm; } // los que trabajan en la granja (salen del PC; no cuentan como equipo)
-    bool farmFull() const { return static_cast<int>(m_farm.size()) >= FARM_SLOTS; }
+    int farmSlots() const { return m_farmSlots; } // huecos abiertos: uno más por cada nivel de la base
+    void setFarmSlots(int slots) { m_farmSlots = (std::clamp)(slots, 1, FARM_SLOTS); }
+    bool farmFull() const { return static_cast<int>(m_farm.size()) >= m_farmSlots; }
 
     // Manda un pokémon del PC a trabajar en la granja (al hueco 'slot' si está libre; si está ocupado, intercambian). Devuelve false si no se pudo.
     bool sendToFarm(int pcIndex, int slot = -1) {
@@ -513,7 +515,7 @@ class PokemonStorage {
         for (const std::string& text : farm) { // si hay más de los que caben (antes eran más huecos), el resto vuelve al PC
             std::vector<OwnedPokemon> one;
             decode(text, one);
-            for (OwnedPokemon& owned : one) (farmFull() ? m_pc : m_farm).push_back(std::move(owned));
+            for (OwnedPokemon& owned : one) (static_cast<int>(m_farm.size()) >= FARM_SLOTS ? m_pc : m_farm).push_back(std::move(owned));
         }
         for (const OwnedPokemon& owned : m_farm) markDex(owned.speciesId, DEX_CAUGHT);
     }
@@ -664,6 +666,7 @@ class PokemonStorage {
     std::vector<OwnedPokemon> m_team;
     std::vector<OwnedPokemon> m_pc;
     std::vector<OwnedPokemon> m_farm;
+    int m_farmSlots = 2;
     IvRules::Rank m_autoMin = IvRules::Rank::D;
     MedicineUse m_medicine;
     bool m_medicinePending = false;

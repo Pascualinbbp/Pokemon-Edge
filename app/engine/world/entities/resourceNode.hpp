@@ -121,6 +121,16 @@ class ResourceNode {
     // Parcela de cultivo: el nodo existe siempre, pero vacío (gone) hasta que se siembra; el hábitat nunca lo reutiliza para flores.
     // 'tree': parcela grande para árboles (se siembran semillas de árbol); si no, para cultivos pequeños.
     void makePlot(bool tree = false) { m_plot = true; m_plotTree = tree; m_gone = true; m_goneTime = 0.0f; m_plant = true; m_waterable = true; m_ephemeral = true; }
+    // Zona de mina de la base: el nodo de mineral existe siempre pero oculto (gone) hasta que el jugador coloca la zona; al sacarle el mineral se regenera.
+    void makeMineSlot() { m_slot = true; m_gone = true; m_goneTime = 0.0f; m_plant = false; m_ephemeral = false; }
+    void activateMine(const DirectX::XMFLOAT3& position, float yaw) { body.position = position; m_yaw = yaw; m_gone = false; m_goneTime = 0.0f; m_growth = 1.0f; m_hits = 0; m_harvested = false; }
+    // La mesa de la mina cambia de material (piedra, carbón, hierro): el nodo pasa a ser otro, entero y listo.
+    void retypeMine(int typeIndex, int typeId, int hitsNeeded, float regrowSeconds) { m_type = typeIndex; m_typeId = typeId; m_need = hitsNeeded; m_regrowSeconds = (std::max)(1.0f, regrowSeconds); m_growth = 1.0f; m_hits = 0; m_harvested = false; m_gone = false; m_goneTime = 0.0f; }
+    void deactivateMine() { m_gone = true; m_goneTime = 0.0f; }
+    // Una parcela vuelve a quedar vacía (se retira desde el modo construcción).
+    void clearPlot() { m_gone = true; m_goneTime = 0.0f; m_growth = 0.0f; m_hits = 0; m_fruitTree = false; m_fruit = 0.0f; }
+    void placeAt(const DirectX::XMFLOAT3& position, float yaw) { body.position = position; m_yaw = yaw; }
+    bool reserved() const { return m_slot; } // hueco de la base (parcela o mina): el hábitat nunca lo reutiliza
     bool plot() const { return m_plot; }
     bool treePlot() const { return m_plotTree; }
     // 'fruitTree': árbol frutal (palmera, jungla, cerezo): crecido no se tala, da su fruta cada cierto tiempo. El resto se tala (con sus golpes) y deja la parcela libre.
@@ -254,6 +264,7 @@ class ResourceNode {
     bool m_plotTree = false;       // parcela de árbol
     bool m_fruitTree = false;      // árbol frutal sembrado en la parcela
     float m_fruit = 0.0f;          // 0..1 madurez de la fruta
+    bool m_slot = false;
     bool m_gone = false;
     float m_goneTime = 0.0f;
     int m_hits = 0;

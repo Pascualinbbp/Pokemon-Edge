@@ -24,6 +24,8 @@
 #include "../game/researchComponent.hpp"
 #include "../game/seedComponent.hpp"
 #include "../game/shopComponent.hpp"
+#include "../game/baseComponent.hpp"
+#include "../game/buildComponent.hpp"
 #include "../game/battleComponent.hpp"
 #include "../game/playerComponent.hpp"
 #include "../game/starterComponent.hpp"
@@ -294,6 +296,11 @@ void MainWindow::run() {
                 g_backState = GameState::PLAYING;
                 redrawFrames = 2;
                 justPaused = true;
+            } else if (engine.takeBaseRequest()) {
+                g_state = GameState::BASE;
+                g_backState = GameState::PLAYING;
+                redrawFrames = 2;
+                justPaused = true;
             } else if (engine.takeBattleRequest()) {
                 g_state = GameState::BATTLE;
                 g_backState = GameState::PLAYING;
@@ -350,7 +357,7 @@ void MainWindow::run() {
         {
             static const char* const STAGES[] = { "interfaz: TITLE_SCREEN", "interfaz: MAIN_MENU", "interfaz: LOAD_MENU", "interfaz: REPLACE_MENU", "interfaz: LOADING", "interfaz: PLAYING", "interfaz: PAUSED", "interfaz: CONTROLS",
                 "interfaz: MAP", "interfaz: INVENTORY", "interfaz: POKEDEX", "interfaz: TYPES", "interfaz: POKEMON", "interfaz: STARTER", "interfaz: PLAYER", "interfaz: RESEARCH", "interfaz: BATTLE",
-                "interfaz: SHOP", "interfaz: SEEDS", "interfaz: PC", "interfaz: UPDATING" };
+                "interfaz: SHOP", "interfaz: SEEDS", "interfaz: PC", "interfaz: BASE", "interfaz: BUILD", "interfaz: UPDATING" };
             CrashUtil::stage(STAGES[static_cast<int>(g_state)]); // la etapa dice en qué pantalla estaba el juego al cerrarse
         }
         switch (g_state) {
@@ -424,6 +431,12 @@ void MainWindow::run() {
             case GameState::SEEDS:
                 SeedComponent::render(g_state, g_backState, engine);
                 break;
+            case GameState::BASE:
+                BaseComponent::render(g_state, g_backState, engine);
+                break;
+            case GameState::BUILD:
+                BuildComponent::render(g_state, GameState::PLAYING, engine);
+                break;
             case GameState::BATTLE:
                 BattleComponent::render(g_state, g_backState, engine);
                 break;
@@ -434,7 +447,7 @@ void MainWindow::run() {
                 PokemonComponent::render(g_state, g_backState, engine.data(), engine.storage(), engine.inventory(), engine.progress(), InputHandler::activeDevice(), true);
                 break;
             case GameState::STARTER:
-                if (const int starter = StarterComponent::render(engine.data()); starter >= 0) {
+                if (const int starter = StarterComponent::render(engine); starter >= 0) {
                     engine.chooseStarter(starter);
                     g_state = GameState::PLAYING;
                     SessionManager::saveCurrent();

@@ -59,6 +59,7 @@ class CaptureTarget {
         m_walking = false;
         m_wanderTimer = RandomUtil::range(0.5f, 3.0f);
         m_state = State::IDLE;
+        m_perched = false;
         m_timer = 0.0f;
         m_appear = 0.0f;
         m_speciesIndex = m_speciesId = -1;
@@ -219,6 +220,11 @@ class CaptureTarget {
         m_ballId = ball.typeId;
         m_sequence.start(ball, result, { center(), SIZE }, cameraYaw, world);
     }
+    // Lo deja posado en un punto del aire (rama o tronco de un árbol): ahí se queda quieto y no le afecta la gravedad.
+    void perch(float x, float y, float z) { body.position = { x, y, z }; m_home = { x, z }; m_perched = true; }
+    void moveTo(float x, float y, float z) { body.position = { x, y, z }; m_home = { x, z }; }
+    bool perched() const { return m_perched; }
+
     // La cámara del jugador (la bola acaba de cara a ella).
     void watch(float cameraYaw) { if (m_state == State::CAPTURING) m_sequence.watch(cameraYaw); }
 
@@ -246,6 +252,7 @@ class CaptureTarget {
             case State::HIDDEN:
                 return event;
         }
+        if (m_perched && m_state == State::IDLE) { body.velocity = { 0.0f, 0.0f, 0.0f }; return event; } // posado: no camina ni cae
         dive(world);
         world.step(body, dt);
         return event;
@@ -318,6 +325,7 @@ class CaptureTarget {
     }
 
     State m_state = State::IDLE;
+    bool m_perched = false;
     CaptureSequence m_sequence;
     float m_timer = 0.0f;
     DirectX::XMFLOAT2 m_home = {};  // punto de aparición (x, z)

@@ -303,7 +303,7 @@ namespace PokemonComponent {
         inline void drawFarm(const GameData& data, PokemonStorage& storage, const ImVec2& pos, float width) {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             char header[64];
-            std::snprintf(header, sizeof(header), "HOGAR: TRABAJADORES  %d / %d  (arrastra un pokémon del PC; trabajan aunque estés fuera)", static_cast<int>(storage.farm().size()), PokemonStorage::FARM_SLOTS);
+            std::snprintf(header, sizeof(header), "HOGAR: TRABAJADORES  %d / %d  (arrastra un pokémon del PC; cada nivel de la base abre un hueco)", static_cast<int>(storage.farm().size()), storage.farmSlots());
             GuiCards::text(dl, pos, IM_COL32(255, 255, 255, 255), header, 1.1f);
             farmSlots.clear();
             const float radius = 34.0f, cell = (std::min)(130.0f, (width - 8.0f) / PokemonStorage::FARM_SLOTS);
@@ -315,13 +315,15 @@ namespace PokemonComponent {
                 ImGui::PushID(200000 + i);
                 const bool clicked = ImGui::InvisibleButton("##farm", ImVec2(b.x - a.x, b.y - a.y));
                 ImGui::PopID();
-                farmSlots.push_back({ { false, i }, a, b });
-                const bool target = held.active && !held.from.inTeam && ImGui::IsItemHovered();
+                const bool open = i < storage.farmSlots();
+                if (open) farmSlots.push_back({ { false, i }, a, b });
+                const bool target = open && held.active && !held.from.inTeam && ImGui::IsItemHovered();
                 dl->AddRectFilled(a, b, IM_COL32(40, 44, 58, 255), 10.0f);
                 dl->AddRect(a, b, target ? GuiCards::SELECT : IM_COL32(255, 255, 255, filled ? 70 : 40), 10.0f, 0, target ? 3.0f : 1.5f);
                 const OwnedPokemon* owned = filled ? &storage.farm()[static_cast<size_t>(i)] : nullptr;
                 const PokemonSpecies* species = owned ? data.speciesById(owned->speciesId) : nullptr;
-                if (!species) { GuiCards::centeredText(dl, ImVec2(c.x, c.y), GuiStyle::MUTED, "+", 1.8f); }
+                if (!open) { GuiCards::centeredText(dl, ImVec2(c.x, c.y), GuiStyle::MUTED, "bloqueado", 0.9f); GuiCards::centeredText(dl, ImVec2(c.x, c.y + 22.0f), GuiStyle::MUTED, "sube la base", 0.8f); }
+                else if (!species) { GuiCards::centeredText(dl, ImVec2(c.x, c.y), GuiStyle::MUTED, "+", 1.8f); }
                 else {
                     TeamCircle::draw(dl, c, radius, data, *species, owned->level, owned->shiny, owned->ballId, false, 0, 1.0f, false);
                     const Skill* skill = data.skill(species->skillId);

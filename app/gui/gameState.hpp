@@ -21,13 +21,15 @@ enum class GameState {
     SHOP,          // tienda del tendero (la partida queda congelada)
     SEEDS,         // elección de las semillas que se siembran en una parcela (la partida queda congelada)
     PC,            // PC de la máquina del inicio: único sitio donde se cambian pokémon entre equipo y PC (la partida queda congelada)
+    BASE,          // estación de la base: subir de nivel y construir (la partida queda congelada)
+    BUILD,         // modo construcción de la base (cámara cenital libre; la partida sigue)
     UPDATING       // actualización de la aplicación en curso
 };
 
 // Estados en los que la escena 3D se dibuja de fondo.
 constexpr bool isInGame(GameState state) {
     return state == GameState::PLAYING || state == GameState::PAUSED || state == GameState::CONTROLS || state == GameState::MAP ||
-           state == GameState::INVENTORY || state == GameState::POKEDEX || state == GameState::TYPES || state == GameState::POKEMON || state == GameState::STARTER || state == GameState::RESEARCH || state == GameState::PC || state == GameState::PLAYER || state == GameState::SEEDS || state == GameState::BATTLE || state == GameState::SHOP;
+           state == GameState::INVENTORY || state == GameState::POKEDEX || state == GameState::TYPES || state == GameState::POKEMON || state == GameState::STARTER || state == GameState::RESEARCH || state == GameState::PC || state == GameState::PLAYER || state == GameState::SEEDS || state == GameState::BASE || state == GameState::BUILD || state == GameState::BATTLE || state == GameState::SHOP;
 }
 
 // Estados en los que la ventana va en pantalla completa (desde que empieza la carga de la partida).
@@ -37,7 +39,7 @@ constexpr bool isFullscreen(GameState state) {
 
 // Estados que se redibujan continuamente; el resto solo con eventos.
 constexpr bool isAnimated(GameState state) {
-    return state == GameState::TITLE_SCREEN || state == GameState::LOADING || state == GameState::PLAYING || state == GameState::UPDATING || state == GameState::STARTER || state == GameState::BATTLE;
+    return state == GameState::TITLE_SCREEN || state == GameState::LOADING || state == GameState::PLAYING || state == GameState::BUILD || state == GameState::UPDATING || state == GameState::STARTER || state == GameState::BATTLE;
 }
 
 // Nombre de cada pantalla (registro y etapa del informe de cierres).
@@ -63,6 +65,8 @@ inline const char* gameStateName(GameState state) {
         case GameState::SHOP: return "SHOP";
         case GameState::SEEDS: return "SEEDS";
         case GameState::PC: return "PC";
+        case GameState::BASE: return "BASE";
+        case GameState::BUILD: return "BUILD";
         case GameState::UPDATING: return "UPDATING";
     }
     return "?";

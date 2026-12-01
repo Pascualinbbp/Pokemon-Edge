@@ -118,6 +118,12 @@ class Camera {
         return DirectX::XMMatrixLookAtLH(DirectX::XMLoadFloat3(&eyePos), DirectX::XMLoadFloat3(&at), DirectX::g_XMIdentityR1);
     }
 
+    // Cámara libre (modo construcción): fija desde dónde y hacia dónde se mira, sin seguir al jugador.
+    void setFree(const DirectX::XMFLOAT3& eyePos, const DirectX::XMFLOAT3& atPos) { m_free = true; m_freeEye = eyePos; m_freeAt = atPos; }
+    void clearFree() { m_free = false; }
+    bool free() const { return m_free; }
+    DirectX::XMMATRIX freeMatrix() const { return DirectX::XMMatrixLookAtLH(DirectX::XMLoadFloat3(&m_freeEye), DirectX::XMLoadFloat3(&m_freeAt), DirectX::g_XMIdentityR1); }
+
     private:
     static float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
@@ -131,6 +137,7 @@ class Camera {
 
     // Punto al que mira la cámara y posición de la cámara, mezclando cámara normal y de apuntado.
     void compute(const DirectX::XMFLOAT3& target, DirectX::XMFLOAT3& at, DirectX::XMFLOAT3& eyePos) const {
+        if (m_free) { at = m_freeAt; eyePos = m_freeEye; return; }
         const float t = blend();
         float sinYaw, cosYaw, sinPitch, cosPitch;
         angles(sinYaw, cosYaw, sinPitch, cosPitch);
@@ -147,5 +154,7 @@ class Camera {
     float m_yaw = 0.0f;
     float m_pitch = LEVEL_PITCH;
     bool m_swimming = false;
+    bool m_free = false;
+    DirectX::XMFLOAT3 m_freeEye = {}, m_freeAt = {};
     float m_aim = 0.0f; // progreso lineal de la transición (0..1)
 };

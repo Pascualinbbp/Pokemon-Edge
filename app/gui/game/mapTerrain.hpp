@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <vector>
 #include "imgui.h"
 #include "../../engine/core/gameStatus.hpp"
@@ -20,6 +21,8 @@ namespace MapTerrain {
         std::vector<signed char> deepHabitat; // hábitat del subsuelo (-1 = no hay galería en la celda)
     };
 
+    inline constexpr float CONTOUR_STEP = 4.0f; // metros de altura entre dos curvas de nivel
+    inline constexpr float SHADE_GAIN = 0.045f; // cuánto oscurece o aclara una ladera
     inline constexpr const char* LAYER_NAMES[HabitatMap::LAYERS] = { "Subsuelo", "Superficie", "Cielo" };
 
     // ¿Se dibuja la celda en esa capa? El subsuelo solo donde hay galería; la superficie y el cielo, lo suyo.
@@ -49,6 +52,8 @@ namespace MapTerrain {
         std::vector<DirectX::XMFLOAT3> colors;
         for (const Habitat& habitat : status.data->habitats) colors.push_back(HabitatStyle::color(habitat.name));
         std::vector<float> weights;
+        std::vector<float> heights(cells, 0.0f);
+        std::vector<DirectX::XMFLOAT3> base(cells);
         for (int row = 0; row < Exploration::SIZE; ++row) {
             for (int col = 0; col < Exploration::SIZE; ++col) {
                 const size_t index = static_cast<size_t>(row) * Exploration::SIZE + col;
@@ -67,14 +72,30 @@ namespace MapTerrain {
                         data.habitat[index] = static_cast<signed char>(i);
                     }
                 }
-                const float height = map.height(Exploration::centerOf(col), Exploration::centerOf(row));
-                float shade = height > 0.0f ? 0.8f + 0.35f * (std::min)(height / 16.0f, 1.0f) : 1.0f; // la tierra alta se ve más clara
-                if (data.layer[index] == HabitatMap::SKY) {
-                    shade = 1.0f; // sin relieve de montaña ni nieve a esa altura
+                heights[index] = map.height(Exploration::centerOf(col), Exploration::centerOf(row));
+                base[index] = { r, g, b };
+            }
+        }
+        // Relieve estilo mapa topográfico: sombreado de laderas (luz del noroeste), curvas de nivel cada CONTOUR_STEP metros (más marcadas cada cinco) y cumbres nevadas.
+        const auto heightAt = [&](int col, int row) { return heights[static_cast<size_t>((std::clamp)(row, 0, Exploration::SIZE - 1)) * Exploration::SIZE + (std::clamp)(col, 0, Exploration::SIZE - 1)]; };
+        for (int row = 0; row < Exploration::SIZE; ++row) {
+            for (int col = 0; col < Exploration::SIZE; ++col) {
+                const size_t index = static_cast<size_t>(row) * Exploration::SIZE + col;
+                if (!data.valid[index] || data.habitat[index] < 0) continue;
+                const float height = heights[index];
+                const bool sky = data.layer[index] == HabitatMap::SKY;
+                float shade = 1.0f;
+                if (!sky && height > 0.0f) {
+                    const float slope = (heightAt(col + 1, row) - heightAt(col - 1, row)) + (heightAt(col, row - 1) - heightAt(col, row + 1));
+                    shade = (std::clamp)(0.95f + slope * SHADE_GAIN, 0.62f, 1.3f) * (0.88f + 0.22f * (std::min)(height / 20.0f, 1.0f)); // laderas a la luz más claras, las altas también
+                    const int level = static_cast<int>(std::floor(height / CONTOUR_STEP));
+                    const int right = static_cast<int>(std::floor(heightAt(col + 1, row) / CONTOUR_STEP)), up = static_cast<int>(std::floor(heightAt(col, row + 1) / CONTOUR_STEP));
+                    const int top = (std::max)(level, (std::max)(right, up));
+                    if (level != right || level != up) shade *= (top % 5 == 0) ? 0.58f : 0.8f; // curva de nivel (la de cada cinco, más oscura)
                 }
                 const float snow = data.layer[index] == HabitatMap::SURFACE ? (std::clamp)((height - HabitatMap::SNOW_LINE) / 6.0f, 0.0f, 1.0f) : 0.0f; // las cumbres nevadas se ven blancas
-                const auto mix = [&](float c) { return (std::min)(255, int((c * shade * (1.0f - snow) + snow * 0.95f) * 255)); };
-                data.colors[index] = IM_COL32(mix(r), mix(g), mix(b), 255);
+                const auto mix = [&](float c) { return (std::min)(255, int((c * shade * (1.0f - snow) + snow * 0.95f * (std::min)(shade, 1.05f)) * 255)); };
+                data.colors[index] = IM_COL32(mix(base[index].x), mix(base[index].y), mix(base[index].z), 255);
             }
         }
         // Subsuelo: el hábitat de la galería en cada celda (la celda del mapa cuenta si alguno de sus puntos es galería cubierta).
