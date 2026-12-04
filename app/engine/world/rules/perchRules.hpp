@@ -9,18 +9,18 @@ namespace PerchRules {
         HANG,   // colgado de una rama, bajo la copa (capullos, pineco, arañas)
         REST,   // posado sobre una rama (aves, monos)
         TRUNK,  // pegado al tronco (mariquitas)
-        NEAR    // en el suelo, junto al pie de un árbol (orugas, setas, roedores del bosque)
+        NEARBY    // en el suelo, junto al pie de un árbol (orugas, setas, roedores del bosque)
     };
 
     inline Kind kindOf(const std::string& species) {
         static const char* const hang[] = { "Pineco", "Kakuna", "Metapod", "Spinarak", "Ariados" };
         static const char* const rest[] = { "Hoothoot", "Noctowl", "Spearow", "Fearow", "Pidgey", "Pidgeotto", "Murkrow", "Natu", "Aipom", "Butterfree" };
         static const char* const trunk[] = { "Ledyba", "Ledian" };
-        static const char* const near[] = { "Caterpie", "Weedle", "Paras", "Venonat", "Sentret", "Bellsprout", "Oddish" };
+        static const char* const nearby[] = { "Caterpie", "Weedle", "Paras", "Venonat", "Sentret", "Bellsprout", "Oddish" };
         for (const char* name : hang) if (species == name) return Kind::HANG;
         for (const char* name : rest) if (species == name) return Kind::REST;
         for (const char* name : trunk) if (species == name) return Kind::TRUNK;
-        for (const char* name : near) if (species == name) return Kind::NEAR;
+        for (const char* name : nearby) if (species == name) return Kind::NEARBY;
         return Kind::NONE;
     }
 

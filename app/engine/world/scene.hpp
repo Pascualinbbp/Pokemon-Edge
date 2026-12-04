@@ -1363,11 +1363,11 @@ struct Scene {
             const float dx = node.body.position.x - px, dz = node.body.position.z - pz, d2 = dx * dx + dz * dz;
             if (d2 < bestD2) { bestD2 = d2; best = &node; }
         }
-        if (!best) return kind == PerchRules::Kind::NEAR; // los de suelo viven sin árbol; los demás no
+        if (!best) return kind == PerchRules::Kind::NEARBY; // los de suelo viven sin árbol; los demás no
         const ResourceStyle::Look look = ResourceStyle::look(best->typeId());
         const DirectX::XMFLOAT3& t = best->body.position;
         const float angle = RandomUtil::range(0.0f, 6.2831853f);
-        if (kind == PerchRules::Kind::NEAR) {
+        if (kind == PerchRules::Kind::NEARBY) {
             const float r = RandomUtil::range(1.4f, 3.0f), x = t.x + std::cos(angle) * r, z = t.z + std::sin(angle) * r;
             target.moveTo(x, habitats.height(x, z), z); // conserva la especie ya elegida
             return true;
