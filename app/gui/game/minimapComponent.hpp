@@ -17,7 +17,7 @@ namespace MinimapComponent {
         inline constexpr float MARGIN = 14.0f;       // separación al borde izquierdo de la pantalla
         inline constexpr float TOP = 36.0f;          // separación arriba (deja sitio a los FPS)
         inline constexpr float RADIUS = 84.0f;       // mayor que los círculos del equipo
-        inline constexpr float VIEW = 36.0f;         // metros que se ven desde el centro hasta el borde
+        inline constexpr float VIEW = 90.0f;         // metros que se ven desde el centro hasta el borde
         inline constexpr float BADGE = 20.0f;        // radio del logo del clima
         inline constexpr float EAR = 26.0f;          // radio del disco de día y noche
         inline constexpr float PI = 3.14159265f;

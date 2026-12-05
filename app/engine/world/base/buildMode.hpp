@@ -26,6 +26,7 @@ namespace Base {
         int tool = 0;                     // índice de la paleta: 0..n-1 los tipos de estación (orden de la base de datos), n = retirar, n+1 = mejorar
         float camX = Crops::Farm::X, camZ = Crops::Farm::Z, camYaw = 0.0f, camDist = 30.0f;
         float ghostX = Crops::Farm::X, ghostZ = Crops::Farm::Z, ghostYaw = 0.0f;
+        float ghostHalfX = 1.0f, ghostHalfZ = 1.0f; // mitad de lo que ocupa la pieza elegida (con su giro)
         bool hasGhost = false, valid = false;
         int target = -1;                  // retirar / mejorar: estación que apunta el ratón
         std::string hint;

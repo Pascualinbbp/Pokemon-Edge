@@ -22,13 +22,13 @@ class BaseDao {
         for (const auto& row : SqliteUtil::executeSelect("SELECT level, material_id, quantity FROM base_level_cost ORDER BY level, material_id;")) {
             if (BaseLevel* level = find(levels, DaoRow::integer(row, "level"))) level->cost.push_back({ DaoRow::integer(row, "material_id"), DaoRow::integer(row, "quantity") });
         }
-        if (levels.empty()) Logger::logError("BASE_DAO", "La tabla base_level no existe o está vacía (falta aplicar neon_v72.sql).");
+        if (levels.empty()) Logger::logError("BASE_DAO", "La tabla base_level no existe o está vacía (falta aplicar neon_v72.sql y neon_v73.sql).");
         return levels;
     }
 
     std::vector<StationType> findStations() const {
         std::vector<StationType> stations;
-        for (const auto& row : SqliteUtil::executeSelect("SELECT id, name, description, role, COALESCE(skill_id, -1) AS skill_id, size, slot_size, slot_columns, reach FROM station_type ORDER BY id;")) {
+        for (const auto& row : SqliteUtil::executeSelect("SELECT id, name, description, role, COALESCE(skill_id, -1) AS skill_id, size, slot_size, slot_columns, reach, grid_w, grid_d, build_price FROM station_type ORDER BY id;")) {
             StationType type;
             type.id = DaoRow::integer(row, "id");
             type.name = DaoRow::text(row, "name");
@@ -40,6 +40,9 @@ class BaseDao {
             type.slotSize = DaoRow::real(row, "slot_size");
             type.slotColumns = (std::max)(1, DaoRow::integer(row, "slot_columns"));
             type.reach = DaoRow::real(row, "reach");
+            type.gridW = (std::max)(1, DaoRow::integer(row, "grid_w"));
+            type.gridD = (std::max)(1, DaoRow::integer(row, "grid_d"));
+            type.buildPrice = (std::max)(0, DaoRow::integer(row, "build_price"));
             stations.push_back(type);
         }
         for (const auto& row : SqliteUtil::executeSelect("SELECT station_type_id, level, slots, yield_percent, time_percent FROM station_level ORDER BY station_type_id, level;")) {
@@ -63,7 +66,7 @@ class BaseDao {
         for (const auto& row : SqliteUtil::executeSelect("SELECT station_type_id, node_id, min_level FROM station_output ORDER BY station_type_id, min_level, node_id;")) {
             if (StationType* type = find(stations, DaoRow::integer(row, "station_type_id"))) type->outputs.push_back({ DaoRow::integer(row, "node_id"), DaoRow::integer(row, "min_level") });
         }
-        if (stations.empty()) Logger::logError("BASE_DAO", "La tabla station_type no existe o está vacía (falta aplicar neon_v72.sql).");
+        if (stations.empty()) Logger::logError("BASE_DAO", "La tabla station_type no existe o está vacía (falta aplicar neon_v72.sql y neon_v73.sql).");
         return stations;
     }
 

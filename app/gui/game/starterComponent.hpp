@@ -10,7 +10,7 @@
 #include "../style/icons/itemIcon.hpp"
 #include "../../engine/core/gameEngine.hpp"
 
-// Conversación con el Profesor Oak para elegir al pokémon inicial. Lo que se ofrece son las pokéballs que quedan en la máquina del inicio (un entrenador se va llevando
+// Conversación con el Profesor Oak para elegir al pokémon inicial. Lo que se ofrece son las pokéballs que quedan en la máquina del inicio (entrenadores distintos se van llevando
 // iniciales al azar mientras el jugador no habla con Oak). Si no queda ninguna, Oak explica que el jugador llega tarde y de la máquina salen las pokéballs de reserva.
 // Devuelve el id de la especie elegida cuando el jugador la confirma, o -1 mientras tanto.
 namespace StarterComponent {
@@ -24,9 +24,9 @@ namespace StarterComponent {
         // Lo que dice Oak antes de dejar elegir.
         inline std::vector<std::string> lines(const Scene::StarterOffer& offer) {
             if (offer.late) return {
-                "¡Vaya, has llegado tarde! Mi ayudante ha ido cogiendo los pokémon iniciales uno a uno y ya no queda ninguno en la máquina.",
-                "Pero no te vayas con las manos vacías, ¡mira! La máquina acaba de sacar dos pokéballs nuevas. ¡Elige una de ellas!" };
-            if (offer.taken > 0) return { "Mi ayudante se ha llevado " + std::to_string(offer.taken) + " de los iniciales, pero todavía quedan estos. ¡Elige al que será tu compañero!" };
+                "¡Vaya, has llegado tarde! Otros entrenadores han venido a recoger a su pokémon inicial antes que tú y ya no queda ninguno en la máquina.",
+                "Pero no te preocupes: para situaciones como esta guardé dos pokéballs de emergencia en un compartimento secreto de la máquina. ¡Mira, ya se está abriendo! Elige una de ellas." };
+            if (offer.taken > 0) return { std::string(offer.taken == 1 ? "Ha venido un entrenador" : "Han venido " + std::to_string(offer.taken) + " entrenadores") + " a recoger su inicial, pero todavía quedan estos. ¡Elige al que será tu compañero!" };
             return { "¡Aquí están los pokémon iniciales! Elige al que será tu compañero." };
         }
     }
@@ -40,6 +40,7 @@ namespace StarterComponent {
 
         if (detail::stage == 0) { // Oak habla: cuadro de diálogo abajo, la máquina se ve detrás
             const std::vector<std::string> lines = detail::lines(offer);
+            if (offer.late && detail::page >= static_cast<int>(lines.size()) - 1) engine.starterContinue(); // en la última frase se abre el compartimento secreto
             const float w = (std::min)(860.0f, screen.x - 80.0f), h = 150.0f;
             const ImVec2 a((screen.x - w) * 0.5f, screen.y - h - 40.0f), b(a.x + w, a.y + h);
             GuiCards::panel(dl, a, b);
@@ -50,10 +51,7 @@ namespace StarterComponent {
             ImGui::PopTextWrapPos();
             ImGui::SetCursorScreenPos(ImVec2(b.x - 190.0f, b.y - 54.0f));
             if (GuiCards::button("##starterNext", "CONTINUAR", ImVec2(170.0f, 40.0f), true, IM_COL32(40, 150, 120, 255))) {
-                if (++detail::page >= static_cast<int>(lines.size())) {
-                    if (offer.late) engine.starterContinue(); // salen las pokéballs de reserva
-                    detail::stage = 1;
-                }
+                if (++detail::page >= static_cast<int>(lines.size())) detail::stage = 1;
             }
             return -1;
         }

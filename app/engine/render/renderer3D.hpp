@@ -123,6 +123,7 @@ class Renderer3D {
     static Mesh createOcean(ID3D11Device* device);
     static Mesh createCone(ID3D11Device* device);
     static Mesh createCube(ID3D11Device* device);
+    static Mesh createCylinder(ID3D11Device* device); // cilindro unitario blanco (radio 1, de y = 0 a y = 1), con tapas
     static Mesh createIsland(ID3D11Device* device);
     static Mesh createSphere(ID3D11Device* device, bool dome = false); // pokéball o, con dome, la semiesfera superior blanca
     static Mesh createStar(ID3D11Device* device);
@@ -220,6 +221,7 @@ class Renderer3D {
     float m_darkness = 0.0f;      // oscuridad actual (suave al entrar y salir de cuevas)
 
     Mesh m_island; // malla plana de la isla de la granja
+    Mesh m_cylinder; // cilindro unitario: plataformas y pedestales redondos
     Mesh m_cube;   // cubo unitario blanco centrado en el origen: paredes, pokémon y su morro (se tiñe al dibujar)
     Mesh m_sphere; // pokéball: mitad tintada con el color del tipo, banda oscura y mitad blanca
     Mesh m_dome;   // semiesfera blanca de los objetos sueltos

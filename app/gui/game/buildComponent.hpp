@@ -45,7 +45,10 @@ namespace BuildComponent {
                 const Scene::ToolInfo& info = tools[static_cast<size_t>(i)];
                 GuiCards::centeredText(dl, ImVec2(x + w * 0.5f, y + 16.0f), info.available ? IM_COL32(255, 255, 255, 255) : GuiStyle::MUTED, info.name.c_str(), 0.95f);
                 GuiCards::centeredText(dl, ImVec2(x + w * 0.5f, y + 36.0f), GuiStyle::MUTED, info.note.c_str(), 0.72f);
-                CostList::draw(dl, engine, x + w * 0.5f, y + 58.0f, info.cost, 0.72f, 15.0f);
+                char price[48];
+                std::snprintf(price, sizeof(price), "%d pokémonedas  (tienes %d)", info.price, engine.money());
+                GuiCards::centeredText(dl, ImVec2(x + w * 0.5f, y + 62.0f), engine.money() >= info.price ? IM_COL32(150, 235, 150, 255) : IM_COL32(240, 110, 110, 255), price, 0.85f);
+                GuiCards::centeredText(dl, ImVec2(x + w * 0.5f, y + 86.0f), GuiStyle::MUTED, (std::to_string(info.gridW) + " x " + std::to_string(info.gridD) + " casillas").c_str(), 0.72f);
             }
             if (clicked) selected = i;
         }

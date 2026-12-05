@@ -6,6 +6,7 @@
 #include <cmath>
 #include <random>
 #include <string>
+#include <tuple>
 #include <vector>
 #include <DirectXMath.h>
 #include "../core/gameStatus.hpp"
@@ -128,7 +129,7 @@ struct Scene {
     Portal gate{ { -6.0f, Physics::World::START_HEIGHT, 3.0f }, 0.6f };                                        // portal del inicio: lleva a la granja
     Portal farmGate{ { Crops::Farm::X, Physics::World::START_HEIGHT, Crops::Farm::Z }, 0.0f };               // portal de la granja: vuelve al inicio
     Professor oak;            // Profesor Oak (fijo junto al inicio)
-    StarterMachine starterMachine; // pokéballs de los iniciales y el entrenador que se las va llevando
+    StarterMachine starterMachine; // pokéballs de los iniciales y los entrenadores que se las van llevando
     bool starterRequested = false; // el jugador ha hablado con Oak sin tener pokémon: la interfaz abre la elección del inicial
     bool seedRequested = false;     // junto a una parcela con varias semillas: la interfaz abre la pantalla de elección
     bool researchRequested = false; // el jugador ha usado la máquina: la interfaz abre su pantalla
@@ -250,6 +251,7 @@ struct Scene {
         world.props.push_back(gate.solid());
         world.props.push_back(farmGate.solid());
         world.props.push_back(oak.solid());
+        for (const Physics::World::Box& box : starterMachine.solids()) world.props.push_back(box); // máquina de iniciales (redonda) y el entrenador que pasa
         for (const Trainer& trainer : trainers) world.props.push_back(trainer.solid());
 
         player.aiming = m_aiming || camera.aimBlend() > 0.05f; // el personaje deja de apuntar cuando la cámara ya casi ha vuelto
@@ -793,6 +795,8 @@ struct Scene {
         if (!plot.built || plot.ore || plot.plan < 0 || !nodes[static_cast<size_t>(plot.node)].gone()) return false;
         const Plantable* plant = m_data->plantable(plot.plan);
         if (!plant || plant->stationTypeId != plot.type) return false;
+        const std::vector<int> usable = availableSeeds(plot.type); // lo mismo que exige sow(): si no, el trabajador se quedaría intentándolo para siempre
+        if (std::find(usable.begin(), usable.end(), plot.plan) == usable.end()) return false;
         const Item* seeds = seedItem(plot.plan);
         return seeds && inventory.count(seeds->id) > 0 && Crops::typeIndexOf(*m_data, plot.plan) >= 0;
     }
@@ -801,14 +805,14 @@ struct Scene {
     int pickPlot(FarmWork::Role role, const std::vector<FarmWork::Worker>& crew, size_t self) const {
         const int count = siteCount();
         const FarmWork::Worker& w = crew[self];
-        const auto taken = [&](int i) { for (size_t k = 0; k < crew.size(); ++k) if (k != self && crew[k].plot == i) return true; return false; };
+        const auto taken = [&](int i) { if (i == w.blocked && w.blockedFor > 0.0f) return true; for (size_t k = 0; k < crew.size(); ++k) if (k != self && crew[k].plot == i) return true; return false; };
         const auto growing = [&](int i) { return siteUsable(i) && !site(i).ore && !nodes[static_cast<size_t>(site(i).node)].gone() && nodes[static_cast<size_t>(site(i).node)].growing(); };
         if (role == FarmWork::Role::WATER) { // riega las plantas que aún crecen, rotando
             for (int k = 1; k <= count; ++k) {
                 const int i = (w.last + k + count) % count;
                 if (growing(i) && !taken(i)) return i;
             }
-            for (int i = 0; i < count; ++i) if (growing(i)) return i;
+            for (int i = 0; i < count; ++i) if (growing(i) && !(i == w.blocked && w.blockedFor > 0.0f)) return i;
         } else if (role == FarmWork::Role::CHOP || role == FarmWork::Role::MINE) {
             for (int i = 0; i < count; ++i) if (!taken(i) && (role == FarmWork::Role::CHOP ? plotChoppable(site(i)) : plotMinable(site(i)))) return i;
         } else if (role == FarmWork::Role::GATHER) { // primero lo que está listo; si no, sembrar lo designado
@@ -828,9 +832,13 @@ struct Scene {
         return plotRipe(plot) || plotPlantable(plot);
     }
 
-    void performJob(FarmWork::Role role, int index, const PokemonSpecies& species) {
+    // Devuelve si el trabajo cambió algo (crecimiento, golpes, cosecha, siembra): si no, la parcela se aparta un rato.
+    bool performJob(FarmWork::Role role, int index, const PokemonSpecies& species) {
         Crops::Plot& plot = plots[static_cast<size_t>(index)];
         ResourceNode& node = nodes[static_cast<size_t>(plot.node)];
+        const auto signature = [&]() { return std::make_tuple(node.gone(), node.growth(), node.hits(), node.fruitRipeness()); };
+        const auto before = signature();
+        const long long stock = inventoryTotal();
         if (role == FarmWork::Role::WATER) node.water(FarmWork::speed(species));
         else if (role == FarmWork::Role::CHOP || role == FarmWork::Role::MINE) { node.prepareHarvest(); workNode(node, false); }
         else if (plotRipe(plot)) {
@@ -840,7 +848,9 @@ struct Scene {
             m_seedCrop = plot.plan;
             sow(index, false);
         }
+        return signature() != before || inventoryTotal() != stock;
     }
+    long long inventoryTotal() const { long long total = inventory.money(); for (const Item& item : m_data->items) total += static_cast<long long>(item.id + 1) * inventory.count(item.id); return total; }
 
     // Un paso del trabajo de los pokémon del hogar. 'visual': caminan hasta el sitio (en la simulación de la ausencia llegan al instante).
     void stepCrew(float dt, bool visual) {
@@ -853,6 +863,7 @@ struct Scene {
             const FarmWork::Role role = species ? FarmWork::roleOf(*species) : FarmWork::Role::NONE;
             const float angle = static_cast<float>(i) * 1.0472f + 0.5f, restX = world.flat.x + std::cos(angle) * 6.5f, restZ = world.flat.z + std::sin(angle) * 6.5f;
             if (!w.placed) { w.x = restX; w.z = restZ; w.placed = true; w.phase = static_cast<float>(i) * 12.0f; }
+            w.blockedFor = (std::max)(0.0f, w.blockedFor - dt);
             w.phase = std::fmod(w.phase + dt, FarmWork::WORK_SECONDS + FarmWork::REST_SECONDS);
             w.working = false;
             const bool shift = role != FarmWork::Role::NONE && w.phase < FarmWork::WORK_SECONDS && siteCount() > 0;
@@ -882,7 +893,7 @@ struct Scene {
             w.working = true;
             w.cycle += dt;
             if (species && w.cycle >= FarmWork::cycleSeconds(*species) * timeFactor(plot)) { // la mejora de la estación acorta cada trabajo
-                performJob(role, w.plot, *species);
+                if (!performJob(role, w.plot, *species)) { w.blocked = w.plot; w.blockedFor = FarmWork::BLOCK_SECONDS; } // no pasó nada: lo intentará en otra parcela
                 w.last = w.plot;
                 w.plot = -1;
                 w.cycle = 0.0f;
@@ -986,7 +997,9 @@ struct Scene {
     struct ToolInfo {
         int typeId = -1;
         std::string name, note, description;
-        std::vector<MaterialCost> cost;
+        std::vector<MaterialCost> cost; // (ya no se usa para construir: solo cuesta pokémonedas)
+        int price = 0;                  // pokémonedas que cuesta construirla
+        int gridW = 1, gridD = 1;       // casillas que ocupa
         int placed = 0, cap = 0;
         bool available = false;   // el nivel de la base permite otra y queda hueco en la reserva
         bool affordable = false;
@@ -999,13 +1012,15 @@ struct Scene {
             info.typeId = type.id;
             info.name = type.name;
             info.description = type.description;
-            info.cost = type.buildCost;
+            info.price = type.buildPrice;
+            info.gridW = type.gridW;
+            info.gridD = type.gridD;
             info.placed = home.builtCount(type.id);
             info.cap = home.cap(*m_data, type.id);
             info.available = home.hasRoom(*m_data, type.id);
             info.note = std::to_string(info.placed) + " / " + std::to_string(info.cap) + " en la base nivel " + std::to_string(home.level);
             if (!info.available && info.placed >= info.cap) info.note += " · sube la base para más";
-            info.affordable = info.available && canPay(info.cost);
+            info.affordable = info.available && inventory.money() >= info.price;
             list.push_back(info);
         }
         return list;
@@ -1028,22 +1043,44 @@ struct Scene {
         camera.clearFree();
     }
 
-    static float toolRadius(const StationType& type) { return type.size * 0.72f; }
-
-    bool placeValid(const StationType& type, float x, float z) const {
-        const float r = toolRadius(type), margin = Crops::Farm::HALF - 2.0f;
-        if (std::fabs(x - Crops::Farm::X) > margin - r || std::fabs(z - Crops::Farm::Z) > margin - r) return false;
-        const auto dist2 = [&](float ax, float az) { return (ax - x) * (ax - x) + (az - z) * (az - z); };
-        if (dist2(Crops::Farm::X, Crops::Farm::Z) < (r + 2.4f) * (r + 2.4f)) return false;                 // el portal
+    // --- Cuadrícula del modo construcción: cada estación ocupa un número fijo de casillas (tabla station_type: grid_w x grid_d) y se encaja en ellas. ---
+    float gridCell() const { return m_data->setting("base.grid_cell_meters", 1.75f); }
+    static float gridOriginX() { return Crops::Farm::X - Crops::Farm::HALF; }
+    static float gridOriginZ() { return Crops::Farm::Z - Crops::Farm::HALF; }
+    // Mitad del ancho y del fondo (m) de lo que ocupa, con el giro de la pieza (a 90º se intercambian).
+    DirectX::XMFLOAT2 footprintHalf(const StationType& type, float yaw) const {
+        const bool turned = std::fabs(std::sin(yaw)) > 0.7f;
+        const float cell = gridCell();
+        return { (turned ? type.gridD : type.gridW) * cell * 0.5f, (turned ? type.gridW : type.gridD) * cell * 0.5f };
+    }
+    // Centro de la pieza encajado en la cuadrícula (la esquina de su rectángulo cae sobre una línea).
+    DirectX::XMFLOAT2 snapToGrid(const StationType& type, float yaw, float x, float z) const {
+        const float cell = gridCell();
+        const DirectX::XMFLOAT2 half = footprintHalf(type, yaw);
+        const float w = half.x * 2.0f / cell, d = half.y * 2.0f / cell;
+        const float ix = std::round((x - gridOriginX()) / cell - w * 0.5f), iz = std::round((z - gridOriginZ()) / cell - d * 0.5f);
+        return { gridOriginX() + (ix + w * 0.5f) * cell, gridOriginZ() + (iz + d * 0.5f) * cell };
+    }
+    static bool overlaps(float ax, float az, const DirectX::XMFLOAT2& ah, float bx, float bz, const DirectX::XMFLOAT2& bh) {
+        return std::fabs(ax - bx) < ah.x + bh.x - 0.01f && std::fabs(az - bz) < ah.y + bh.y - 0.01f;
+    }
+    static bool overlapsCircle(float x, float z, const DirectX::XMFLOAT2& half, float cx, float cz, float r) {
+        const float nx = (std::clamp)(cx, x - half.x, x + half.x), nz = (std::clamp)(cz, z - half.y, z + half.y);
+        return (nx - cx) * (nx - cx) + (nz - cz) * (nz - cz) < r * r;
+    }
+    // ¿Cabe la pieza con su centro (ya encajado) en x, z? Dentro de la isla, sin pisar el portal, la estación de la base, el jugador ni otra mesa ya construida.
+    bool placeValid(const StationType& type, float yaw, float x, float z) const {
+        const DirectX::XMFLOAT2 half = footprintHalf(type, yaw);
+        const float margin = Crops::Farm::HALF - 2.0f;
+        if (std::fabs(x - Crops::Farm::X) > margin - half.x || std::fabs(z - Crops::Farm::Z) > margin - half.y) return false;
+        if (overlapsCircle(x, z, half, Crops::Farm::X, Crops::Farm::Z, 2.4f)) return false; // el portal
         const DirectX::XMFLOAT3 st = stationPos();
-        if (dist2(st.x, st.z) < (r + 1.8f) * (r + 1.8f)) return false;                                      // la estación de la base
-        if (dist2(player.body.position.x, player.body.position.z) < 0.8f * 0.8f) return false;              // el propio jugador
+        if (overlapsCircle(x, z, half, st.x, st.z, 1.8f)) return false;                       // la estación de la base
+        if (overlapsCircle(x, z, half, player.body.position.x, player.body.position.z, 0.6f)) return false; // el propio jugador
         for (const Base::Station& other : home.stations) {
             if (!other.built) continue;
             const StationType* t = m_data->station(other.typeId);
-            if (!t) continue;
-            const float o = toolRadius(*t) + r;
-            if (dist2(other.position.x, other.position.z) < o * o) return false;
+            if (t && overlaps(x, z, half, other.position.x, other.position.z, footprintHalf(*t, other.yaw))) return false;
         }
         return true;
     }
@@ -1056,8 +1093,9 @@ struct Scene {
             const Base::Station& st = home.stations[i];
             const StationType* t = m_data->station(st.typeId);
             if (!st.built || !t) continue;
-            const float r = toolRadius(*t), d2 = (st.position.x - x) * (st.position.x - x) + (st.position.z - z) * (st.position.z - z);
-            if (d2 < r * r && d2 < bestD2) { bestD2 = d2; best = static_cast<int>(i); }
+            const DirectX::XMFLOAT2 half = footprintHalf(*t, st.yaw);
+            const float d2 = (st.position.x - x) * (st.position.x - x) + (st.position.z - z) * (st.position.z - z);
+            if (std::fabs(st.position.x - x) <= half.x && std::fabs(st.position.z - z) <= half.y && d2 < bestD2) { bestD2 = d2; best = static_cast<int>(i); }
         }
         return best;
     }
@@ -1066,7 +1104,7 @@ struct Scene {
     void removeStation(int index) {
         const Base::Station& st = home.stations[static_cast<size_t>(index)];
         if (const StationType* type = m_data->station(st.typeId)) {
-            CostRules::refund(*m_data, inventory, type->buildCost);
+            inventory.addMoney(type->buildPrice / 2); // devuelve la mitad de lo que costó construirla
             for (int l = 2; l <= st.level; ++l) if (const StationLevel* level = type->at(l)) CostRules::refund(*m_data, inventory, level->cost);
         }
         home.remove(*m_data, nodes, plots, index);
@@ -1091,14 +1129,19 @@ struct Scene {
             return;
         }
         const StationType& type = m_data->stations[static_cast<size_t>(build.tool)];
+        const DirectX::XMFLOAT2 snapped = snapToGrid(type, build.ghostYaw, build.ghostX, build.ghostZ); // la pieza se encaja en la cuadrícula
+        build.ghostX = snapped.x;
+        build.ghostZ = snapped.y;
+        build.ghostHalfX = footprintHalf(type, build.ghostYaw).x;
+        build.ghostHalfZ = footprintHalf(type, build.ghostYaw).y;
         const std::vector<ToolInfo> info = buildTools();
         const ToolInfo& tool = info[static_cast<size_t>(build.tool)];
         if (!tool.available) build.hint = tool.placed >= tool.cap ? "No caben más a este nivel de la base" : "No hay hueco en la reserva";
-        else if (!placeValid(type, build.ghostX, build.ghostZ)) build.hint = "No cabe aquí";
-        else if (!tool.affordable) build.hint = "Faltan materiales";
+        else if (!placeValid(type, build.ghostYaw, build.ghostX, build.ghostZ)) build.hint = "No se puede construir aquí";
+        else if (!tool.affordable) build.hint = "Faltan pokémonedas";
         else build.valid = true;
         if (in.place && build.valid) {
-            CostRules::pay(*m_data, inventory, type.buildCost);
+            inventory.addMoney(-type.buildPrice);
             home.place(*m_data, world, nodes, plots, home.freeStation(type.id), build.ghostX, build.ghostZ, build.ghostYaw);
             Sound::emit(Sound::Sfx::PICK, { build.ghostX, gy, build.ghostZ });
         }

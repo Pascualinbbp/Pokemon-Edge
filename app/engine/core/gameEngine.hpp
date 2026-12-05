@@ -174,6 +174,7 @@ class GameEngine {
     int baseLevel() const { return m_scene.baseLevel(); }
     int baseWorkers() const { return m_scene.baseWorkers(); }
     int materialCount(int materialId) const { return m_scene.materialCount(materialId); }
+    int money() const { return m_scene.inventory.money(); }
     std::string materialName(int materialId) const { return m_scene.materialName(materialId); }
     void plantSeed(int crop) { m_scene.plantSeed(crop); }
 

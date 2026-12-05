@@ -51,8 +51,13 @@ namespace {
 
     // Mapa de sombras: una proyección ortográfica centrada en el jugador (el mundo es enorme) cuyo centro salta de texel en
     // texel, así las sombras no "nadan" al moverse. Vista desde la dirección de la luz activa.
-    constexpr float kLod1 = 11.0f, kLodBand1 = 3.0f; // árboles: completo hasta ~11 m, medio (_mid) hasta ~26 m y lejano (_lod) más allá; el cambio se funde en bandas
-    constexpr float kLod2 = 26.0f, kLodBand2 = 4.0f;
+#if defined(__ORBIS__) // la PS4 dibuja por software: el modelo completo se queda en un radio menor
+    constexpr float kLod1 = 22.0f, kLodBand1 = 4.0f; // árboles: completo hasta ~22 m, medio (_mid) hasta ~48 m y lejano (_lod) más allá; el cambio se funde en bandas
+    constexpr float kLod2 = 48.0f, kLodBand2 = 6.0f;
+#else
+    constexpr float kLod1 = 32.0f, kLodBand1 = 5.0f; // árboles: completo hasta ~32 m, medio (_mid) hasta ~70 m y lejano (_lod) más allá; el cambio se funde en bandas
+    constexpr float kLod2 = 70.0f, kLodBand2 = 8.0f;
+#endif
     constexpr float kNodeDrawRange = 90.0f; // los materiales de recolección más lejos no se dibujan
     constexpr float kCaveDrawRange = 90.0f; // las galerías (y su decorado) más lejos no se dibujan
     constexpr float kLampRange = 50.0f;     // las luces del subsuelo más lejos no cuentan
@@ -743,6 +748,36 @@ Renderer3D::Mesh Renderer3D::createCone(ID3D11Device* device) {
     return createMesh(device, vertices.data(), static_cast<UINT>(vertices.size()), sizeof(Vertex), indices);
 }
 
+// Cilindro unitario blanco (radio 1, de y = 0 a y = 1) con tapas: el color lo pone el tinte.
+Renderer3D::Mesh Renderer3D::createCylinder(ID3D11Device* device) {
+    constexpr int segments = 32;
+    const XMFLOAT4 white = { 1.0f, 1.0f, 1.0f, 1.0f };
+    std::vector<Vertex> vertices;
+    std::vector<uint16_t> indices;
+    for (int i = 0; i < segments; ++i) { // lado: dos anillos con normal radial
+        const float theta = static_cast<float>(i) / segments * XM_2PI, c = std::cos(theta), s = std::sin(theta);
+        vertices.push_back({ { c, 0.0f, s }, { c, 0.0f, s }, white });
+        vertices.push_back({ { c, 1.0f, s }, { c, 0.0f, s }, white });
+    }
+    const XMFLOAT3 inside = { 0.0f, 0.5f, 0.0f };
+    for (int i = 0; i < segments; ++i) {
+        const int j = (i + 1) % segments;
+        addOutward(indices, vertices, 2 * i, 2 * j, 2 * i + 1, inside);
+        addOutward(indices, vertices, 2 * i + 1, 2 * j, 2 * j + 1, inside);
+    }
+    for (const float y : { 0.0f, 1.0f }) { // tapas: abanico desde el centro
+        const int center = static_cast<int>(vertices.size());
+        const XMFLOAT3 normal = { 0.0f, y > 0.5f ? 1.0f : -1.0f, 0.0f };
+        vertices.push_back({ { 0.0f, y, 0.0f }, normal, white });
+        for (int i = 0; i < segments; ++i) {
+            const float theta = static_cast<float>(i) / segments * XM_2PI;
+            vertices.push_back({ { std::cos(theta), y, std::sin(theta) }, normal, white });
+        }
+        for (int i = 0; i < segments; ++i) addOutward(indices, vertices, center, center + 1 + i, center + 1 + (i + 1) % segments, inside);
+    }
+    return createMesh(device, vertices.data(), static_cast<UINT>(vertices.size()), sizeof(Vertex), indices);
+}
+
 // Cubo unitario blanco centrado en el origen (el color lo pone el tinte y el volumen la iluminación).
 Renderer3D::Mesh Renderer3D::createCube(ID3D11Device* device) {
     struct Face { XMFLOAT3 n, u, v; float shade; };
@@ -1010,6 +1045,7 @@ void Renderer3D::init(ID3D11Device* device) {
     m_device = device;
     m_ocean = createOcean(device);
     m_cone = createCone(device);
+    m_cylinder = createCylinder(device);
     m_cube = createCube(device);
     m_island = createIsland(device);
     m_sphere = createSphere(device);
@@ -1893,29 +1929,64 @@ void Renderer3D::addTrainers(const Scene& scene) {
     for (const Trainer& trainer : scene.trainers) addPerson(trainer.body.position, trainer.yawToward(you.x, you.z), trainer.outfit);
 }
 
-// Máquina de iniciales del punto de partida: pedestal con una bandeja y una pokéball por cada inicial que queda (las de reserva suben desde dentro al salir),
-// y el entrenador que se las va llevando.
+// Máquina de iniciales del punto de partida: plataforma redonda con una cúpula de cristal y una starterball (modelo real) por cada inicial que queda, apoyada en su
+// peana sin tocar a las demás. Las de reserva suben desde un compartimento secreto del centro. Más los entrenadores que van llegando a coger la suya.
 void Renderer3D::addStarterMachine(const Scene& scene) {
     const StarterMachine& machine = scene.starterMachine;
     if (!machine.open && machine.balls.empty()) return;
     const XMFLOAT3& p = StarterMachine::POSITION;
-    const XMFLOAT3& you = scene.player.body.position;
-    const XMMATRIX place = XMMatrixRotationY(std::atan2(you.x - p.x, you.z - p.z)) * XMMatrixTranslation(p.x, p.y, p.z); // el frente mira al jugador
-    const auto part = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT4& color) { add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(at.x, at.y, at.z) * place, color); };
-    part({ 1.9f, 0.25f, 1.3f }, { 0.0f, 0.125f, 0.0f }, { 0.30f, 0.30f, 0.34f, 0.0f });
-    part({ 1.6f, 1.0f, 1.0f }, { 0.0f, 0.75f, 0.0f }, { 0.78f, 0.80f, 0.84f, 0.0f });
-    part({ 1.8f, 0.12f, 1.2f }, { 0.0f, 1.31f, 0.0f }, { 0.22f, 0.24f, 0.30f, 0.0f });
-    for (const float sx : { -1.0f, 1.0f }) { part({ 0.08f, 0.16f, 1.2f }, { sx * 0.86f, 1.42f, 0.0f }, { 0.22f, 0.24f, 0.30f, 0.0f }); part({ 1.8f, 0.16f, 0.08f }, { 0.0f, 1.42f, sx * 0.56f }, { 0.22f, 0.24f, 0.30f, 0.0f }); }
-    part({ 0.9f, 0.22f, 0.05f }, { 0.0f, 0.8f, 0.52f }, { 0.35f, 0.75f, 1.0f, 1.0f }); // pantalla
-    const int count = static_cast<int>(machine.balls.size());
-    const float lift = machine.refilled ? machine.emerge : 1.0f;
-    for (int i = 0; i < count; ++i) {
-        const float x = (count == 1 ? 0.0f : -0.62f + 1.24f * static_cast<float>(i) / static_cast<float>(count - 1)), y = 1.37f + 0.2f * lift - (1.0f - lift) * 0.5f, r = 0.17f * (0.4f + 0.6f * lift);
-        add(m_sphere, XMMatrixScaling(r, r, r) * XMMatrixTranslation(x, y + r, 0.0f) * place, { 0.90f, 0.15f, 0.12f, 0.0f });
-        add(m_cube, XMMatrixScaling(r * 2.02f, r * 0.22f, r * 2.02f) * XMMatrixTranslation(x, y + r, 0.0f) * place, { 0.96f, 0.96f, 0.96f, 0.0f }); // franja blanca
-        add(m_sphere, XMMatrixScaling(r * 0.32f, r * 0.32f, r * 0.32f) * XMMatrixTranslation(x, y + r, r * 0.98f) * place, { 1.0f, 1.0f, 1.0f, 0.6f });   // botón
+    const XMMATRIX place = XMMatrixTranslation(p.x, p.y, p.z); // la máquina es redonda y no gira hacia nadie
+    const float deckR = machine.deckRadius(), domeR = machine.domeRadius(), deck = StarterMachine::DECK_HEIGHT;
+    const auto cylinder = [&](float radius, float y0, float height, const XMFLOAT4& color) { add(m_cylinder, XMMatrixScaling(radius, height, radius) * XMMatrixTranslation(0.0f, y0, 0.0f) * place, color); };
+    const auto box = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT4& color) { add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(at.x, at.y, at.z) * place, color); };
+    const XMFLOAT4 dark = { 0.20f, 0.22f, 0.28f, 0.0f }, steel = { 0.78f, 0.80f, 0.85f, 0.0f }, trim = { 0.90f, 0.20f, 0.18f, 0.0f };
+    cylinder(deckR + 0.25f, 0.0f, 0.22f, dark);                       // zócalo
+    cylinder(deckR, 0.22f, deck - 0.22f - 0.10f, steel);              // cuerpo
+    cylinder(deckR + 0.06f, deck - 0.30f, 0.07f, trim);               // franja roja
+    cylinder(deckR + 0.04f, deck - 0.10f, 0.10f, dark);               // plataforma
+    // pantallas en el cuerpo
+    for (int i = 0; i < 4; ++i) {
+        const float a = XM_PIDIV2 * static_cast<float>(i) + XM_PIDIV4;
+        add(m_cube, XMMatrixScaling(0.7f, 0.22f, 0.05f) * XMMatrixRotationY(a) * XMMatrixTranslation(std::sin(a) * (deckR + 0.01f), 0.62f, std::cos(a) * (deckR + 0.01f)) * place, { 0.35f, 0.75f, 1.0f, 1.0f });
     }
-    if (machine.npcState != StarterMachine::Npc::GONE) addPerson(machine.npc, machine.npcYaw, { 0.20f, 0.60f, 0.35f });
+
+    // compartimento secreto del centro: dos tapas que se deslizan y dejan ver el hueco
+    const XMFLOAT2 hatch = machine.hatchHalf();
+    const float opening = machine.refilled ? (std::min)(1.0f, machine.emerge * 3.0f) : 0.0f; // se abre en el primer tercio; luego suben las pokéballs
+    box({ hatch.x * 2.0f, 0.02f, hatch.y * 2.0f }, { 0.0f, deck + 0.002f, 0.0f }, { 0.04f, 0.05f, 0.07f, 0.0f }); // el hueco
+    for (const float side : { -1.0f, 1.0f }) {
+        box({ hatch.x, 0.05f, hatch.y * 2.0f }, { side * (hatch.x * 0.5f + opening * hatch.x * 0.98f), deck + 0.02f, 0.0f }, { 0.55f, 0.58f, 0.64f, 0.0f });
+        box({ hatch.x * 0.9f, 0.056f, 0.05f }, { side * (hatch.x * 0.5f + opening * hatch.x * 0.98f), deck + 0.02f, 0.0f }, { 0.95f, 0.78f, 0.22f, 0.5f });
+    }
+
+    // starterballs: cada una sobre su peana, en su hueco (la disposición garantiza que no se tocan)
+    const float scale = StarterMachine::BALL_RADIUS / Pokeball::RADIUS;
+    for (const int id : machine.balls) {
+        const XMFLOAT2 slot = machine.slotOf(id);
+        const bool reserve = machine.refilled;
+        const float rise = reserve ? (std::max)(0.0f, (machine.emerge - 0.33f) / 0.67f) : 1.0f; // sube cuando el compartimento ya está abierto
+        const float baseY = deck + 0.05f, hidden = baseY - StarterMachine::BALL_RADIUS * 2.2f;
+        const float y = (reserve ? hidden + (baseY - hidden) * rise : baseY) + StarterMachine::BALL_RADIUS;
+        if (!reserve) add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 1.15f, 0.05f, StarterMachine::BALL_RADIUS * 1.15f) * XMMatrixTranslation(slot.x, deck + 0.0f, slot.y) * place, { 0.30f, 0.32f, 0.38f, 0.0f });
+        addBall(4, { p.x + slot.x, p.y + y, p.z + slot.y }, (std::abs(slot.x) + std::abs(slot.y) > 0.01f ? std::atan2(slot.x, slot.y) : 0.0f), 0.0f, 0.0f, 0.0f, scale, 0.0f);
+    }
+
+    // cúpula de cristal: brillo aditivo (deja ver lo de dentro), aro metálico en la base y nervios
+    add(m_dome, XMMatrixScaling(domeR, domeR * 0.8f, domeR) * XMMatrixTranslation(0.0f, deck + 0.02f, 0.0f) * place, { 0.55f, 0.85f, 1.0f, 0.22f }, false, DrawKind::GLOW);
+    cylinder(domeR + 0.05f, deck + 0.0f, 0.09f, steel);
+    constexpr int ribs = 8, steps = 7;
+    for (int r = 0; r < ribs; ++r) {
+        const float a = XM_2PI * static_cast<float>(r) / ribs;
+        for (int k = 0; k < steps; ++k) {
+            const float t0 = XM_PIDIV2 * static_cast<float>(k) / steps, t1 = XM_PIDIV2 * static_cast<float>(k + 1) / steps, tm = (t0 + t1) * 0.5f;
+            const float hx = std::cos(tm) * domeR, hy = std::sin(tm) * domeR * 0.8f, len = std::sqrt(std::pow((std::cos(t1) - std::cos(t0)) * domeR, 2.0f) + std::pow((std::sin(t1) - std::sin(t0)) * domeR * 0.8f, 2.0f));
+            const float pitch = std::atan2((std::sin(t1) - std::sin(t0)) * 0.8f, (std::cos(t1) - std::cos(t0)));
+            add(m_cube, XMMatrixScaling(0.05f, 0.05f, len * 1.05f) * XMMatrixRotationX(-pitch) * XMMatrixTranslation(0.0f, hy, hx) * XMMatrixRotationY(a) * XMMatrixTranslation(0.0f, deck + 0.02f, 0.0f) * place, { 0.80f, 0.84f, 0.92f, 0.0f });
+        }
+    }
+    cylinder(0.08f, deck + domeR * 0.8f - 0.02f, 0.09f, steel); // remate
+
+    if (machine.npcVisible()) addPerson(machine.npc, machine.npcYaw, machine.npcOutfit);
 }
 
 // Combate por turnos: los dos pokémon frente a frente (con la embestida del que ataca, el temblor del que recibe y el destello del golpe).
@@ -2132,14 +2203,35 @@ void Renderer3D::addBuildGhost(const Scene& scene) {
         if (build.target < 0) return;
         const Base::Station& st = scene.home.stations[static_cast<size_t>(build.target)];
         const StationType* type = scene.data().station(st.typeId);
-        const float size = type ? type->size : 2.0f;
-        add(m_cube, XMMatrixScaling(size + 0.3f, 0.2f, size + 0.3f) * XMMatrixRotationY(st.yaw) * XMMatrixTranslation(st.position.x, y + 0.1f, st.position.z), color, false);
+        const XMFLOAT2 h = type ? scene.footprintHalf(*type, st.yaw) : XMFLOAT2{ 1.0f, 1.0f };
+        add(m_cube, XMMatrixScaling(h.x * 2.0f + 0.1f, 0.2f, h.y * 2.0f + 0.1f) * XMMatrixTranslation(st.position.x, y + 0.1f, st.position.z), color, false);
         return;
     }
-    const float size = scene.data().stations[static_cast<size_t>(build.tool)].size;
-    const XMMATRIX at = XMMatrixRotationY(build.ghostYaw) * XMMatrixTranslation(build.ghostX, y, build.ghostZ);
-    add(m_cube, XMMatrixScaling(size, 0.16f, size) * XMMatrixTranslation(0.0f, 0.08f, 0.0f) * at, color, false);
-    add(m_cube, XMMatrixScaling(0.16f, 1.2f, 0.16f) * XMMatrixTranslation(size * 0.5f, 0.6f, size * 0.5f) * at, color, false); // esquina de referencia: marca hacia dónde mira la pieza
+    // Cuadrícula de la isla (solo cerca del cursor, que se desvanece con la distancia) y, en rojo, las casillas que ya ocupan otras mesas.
+    const float cell = scene.gridCell(), ox = Scene::gridOriginX(), oz = Scene::gridOriginZ();
+    const float reach = 9.0f;
+    const int i0 = static_cast<int>(std::floor((build.ghostX - reach - ox) / cell)), i1 = static_cast<int>(std::ceil((build.ghostX + reach - ox) / cell));
+    const int j0 = static_cast<int>(std::floor((build.ghostZ - reach - oz) / cell)), j1 = static_cast<int>(std::ceil((build.ghostZ + reach - oz) / cell));
+    const float x0 = ox + i0 * cell, x1 = ox + i1 * cell, z0 = oz + j0 * cell, z1 = oz + j1 * cell;
+    for (int i = i0; i <= i1; ++i) {
+        const float x = ox + i * cell, fade = (std::max)(0.0f, 1.0f - std::fabs(x - build.ghostX) / reach);
+        add(m_cube, XMMatrixScaling(0.05f, 0.03f, z1 - z0) * XMMatrixTranslation(x, y + 0.03f, (z0 + z1) * 0.5f), { 0.75f * fade, 0.85f * fade, 1.0f * fade, 1.0f }, false);
+    }
+    for (int j = j0; j <= j1; ++j) {
+        const float z = oz + j * cell, fade = (std::max)(0.0f, 1.0f - std::fabs(z - build.ghostZ) / reach);
+        add(m_cube, XMMatrixScaling(x1 - x0, 0.03f, 0.05f) * XMMatrixTranslation((x0 + x1) * 0.5f, y + 0.03f, z), { 0.75f * fade, 0.85f * fade, 1.0f * fade, 1.0f }, false);
+    }
+    for (const Base::Station& other : scene.home.stations) {
+        if (!other.built) continue;
+        const StationType* t = scene.data().station(other.typeId);
+        if (!t) continue;
+        const XMFLOAT2 h = scene.footprintHalf(*t, other.yaw);
+        add(m_cube, XMMatrixScaling(h.x * 2.0f, 0.04f, h.y * 2.0f) * XMMatrixTranslation(other.position.x, y + 0.04f, other.position.z), { 0.55f, 0.12f, 0.10f, 1.0f }, false);
+    }
+    // La pieza: el rectángulo exacto de casillas que ocupará (verde = se puede, rojo = no).
+    const XMMATRIX at = XMMatrixTranslation(build.ghostX, y, build.ghostZ);
+    add(m_cube, XMMatrixScaling(build.ghostHalfX * 2.0f, 0.12f, build.ghostHalfZ * 2.0f) * XMMatrixTranslation(0.0f, 0.06f, 0.0f) * at, color, false);
+    add(m_cube, XMMatrixScaling(0.16f, 1.2f, 0.16f) * XMMatrixTranslation(build.ghostHalfX, 0.6f, build.ghostHalfZ) * at, color, false); // esquina de referencia
 }
 
 void Renderer3D::addChest(const Chest& chest) {
@@ -2622,6 +2714,7 @@ void Renderer3D::cleanup() {
     m_cube = {};
     m_island = {};
     m_cone = {};
+    m_cylinder = {};
     m_ocean = {};
     m_water.clear();
     m_terrain.clear();
