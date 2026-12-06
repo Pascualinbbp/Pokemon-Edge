@@ -2,7 +2,6 @@
 #include "../../utils/core/loggerUtil.hpp"
 #include <chrono>
 #include <cstdio>
-#include <thread>
 #include "mainWindow.hpp"
 #include "graphicsDevice.hpp"
 #include "guiInput.hpp"
@@ -38,16 +37,27 @@
 #include "../../utils/core/pathsUtil.hpp"
 #include "../../utils/core/resourceUtil.hpp"
 #include "../../utils/core/timeUtil.hpp"
-#include "imguiSoft.hpp"
-#include "../../utils/platform/platformIo.hpp"
+#include "../../utils/graphics/windowUtil.hpp"
 
 #include <algorithm>
 #include <cstdint>
+#include <windows.h>
+#include <dbt.h>
 #include "imgui.h"
+#include "imgui_impl_win32.h"
+#include "imgui_impl_dx11.h"
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 namespace {
-    constexpr double kDeviceRescanSeconds = 1.0;  // la consola no avisa de cambios de mandos: se sondea cada segundo
-    constexpr double kMenuPollSeconds = 0.05;     // lectura del mando en los menús (solo con un mando conectado)
+    constexpr const char* kClassName = "PokemonEdgeEngine";
+    constexpr const char* kWindowTitle = "Pokemon Edge // Game Engine Studio";
+    constexpr int kWindowWidth = 960;
+    constexpr int kWindowHeight = 540;
+
+    constexpr UINT_PTR kDeviceTimerId = 1;
+    constexpr UINT kDeviceRescanDelayMs = 1000;  // segunda búsqueda de mandos tras un cambio de dispositivos
+    constexpr DWORD kMenuPollMs = 50;            // lectura del mando en los menús (solo con un mando conectado)
     constexpr float kMaxFrameSeconds = 0.1f;     // una pausa larga no debe disparar la simulación
     constexpr float kAutosaveSeconds = 30.0f;    // intervalo del autoguardado (solo cuenta mientras se juega)
     constexpr float kFirstAutosaveSeconds = 10.0f; // primer autoguardado tras entrar a la partida
@@ -55,10 +65,14 @@ namespace {
     constexpr float kSavedNoticeFadeIn = 0.25f;  // aparición del aviso
     constexpr float kSavedNoticeFadeOut = 0.5f;  // desvanecido final del aviso
 
+    HWND g_hwnd = nullptr;
     Texture g_logo;
-    GameState g_state = GameState::TITLE_SCREEN;
+    WindowUtil::Fullscreen g_fullscreen;
+    GameState g_state = GameState::TITLE_SCREEN; // a nivel de módulo para poder pausar desde WM_KILLFOCUS
     float g_loadTimer = 0.0f;   // segundos desde que empezó la carga
     int g_selectedSlot = -1;    // ranura pendiente de confirmar en la pantalla de reemplazo
+    bool g_resizing = false;    // el usuario está arrastrando el borde de la ventana
+    bool g_focused = false;
     float g_autosaveTimer = 0.0f;  // segundos de juego desde el último guardado
     float g_savedNotice = 0.0f;    // segundos restantes del aviso de guardado en el HUD
     GameState g_backState = GameState::PLAYING; // a dónde vuelven la mochila y los pokémon al cerrarse (juego o menú de pausa)
@@ -69,6 +83,15 @@ namespace {
         const float fadeIn = (kSavedNoticeSeconds - g_savedNotice) / kSavedNoticeFadeIn;
         const float fadeOut = g_savedNotice / kSavedNoticeFadeOut;
         return (std::clamp)((std::min)(fadeIn, fadeOut), 0.0f, 1.0f);
+    }
+
+    // Redimensiona el swap chain solo si el tamaño del área cliente cambió de verdad.
+    void applyResize(HWND hwnd) {
+        const WindowUtil::Size size = WindowUtil::clientSize(hwnd);
+        if (size.width != GraphicsDevice::width() || size.height != GraphicsDevice::height()) {
+            GraphicsDevice::resize(static_cast<UINT>(size.width), static_cast<UINT>(size.height));
+        }
+        InputHandler::relockCursor(hwnd);
     }
 
     // Arranca la pantalla de carga de la partida que acaba de prepararse.
@@ -88,45 +111,120 @@ namespace {
         SessionManager::beginSaved(slot);
         beginLoading();
     }
+
+    LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+        if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam)) return true;
+
+        switch (msg) {
+            case WM_ENTERSIZEMOVE:
+                g_resizing = true;
+                return 0;
+            case WM_EXITSIZEMOVE: // el swap chain se redimensiona una sola vez, al soltar el borde
+                g_resizing = false;
+                applyResize(hwnd);
+                return 0;
+            case WM_SIZE: // maximizar/restaurar/pantalla completa llegan fuera del arrastre
+                if (wParam != SIZE_MINIMIZED && !g_resizing) applyResize(hwnd);
+                return 0;
+            case WM_MOVE:
+                InputHandler::relockCursor(hwnd);
+                return 0;
+            case WM_DEVICECHANGE: // conexión o desconexión de mandos (aviso del sistema, sin sondeo)
+                if (wParam == DBT_DEVNODES_CHANGED) {
+                    InputHandler::onDeviceChange();
+                    SetTimer(hwnd, kDeviceTimerId, kDeviceRescanDelayMs, nullptr); // el driver puede tardar en estar listo
+                }
+                return TRUE;
+            case WM_TIMER:
+                if (wParam == kDeviceTimerId) {
+                    KillTimer(hwnd, kDeviceTimerId);
+                    InputHandler::onDeviceChange();
+                }
+                return 0;
+            case WM_MOUSEMOVE:
+                InputHandler::onMouseMove(lParam);
+                return 0;
+            case WM_LBUTTONDOWN:
+                InputHandler::onMouseButton(false, true);
+                return 0;
+            case WM_LBUTTONUP:
+                InputHandler::onMouseButton(false, false);
+                return 0;
+            case WM_RBUTTONDOWN:
+                InputHandler::onMouseButton(true, true);
+                return 0;
+            case WM_RBUTTONUP:
+                InputHandler::onMouseButton(true, false);
+                return 0;
+            case WM_MOUSEWHEEL:
+                InputHandler::onMouseWheel(GET_WHEEL_DELTA_WPARAM(wParam));
+                return 0;
+            case WM_INPUT:
+                InputHandler::onRawInput(lParam);
+                return DefWindowProc(hwnd, msg, wParam, lParam); // Raw Input exige llamar a DefWindowProc
+            case WM_KEYDOWN:
+                InputHandler::onKey(wParam, lParam, true);
+                return 0;
+            case WM_KEYUP:
+                InputHandler::onKey(wParam, lParam, false);
+                return 0;
+            case WM_SETFOCUS:
+                g_focused = true;
+                return 0;
+            case WM_KILLFOCUS:
+                g_focused = false;
+                InputHandler::resetKeys();
+                if (g_state == GameState::PLAYING) g_state = GameState::PAUSED;
+                return 0;
+            case WM_DESTROY:
+                PostQuitMessage(0);
+                return 0;
+        }
+        return DefWindowProc(hwnd, msg, wParam, lParam);
+    }
 }
 
 void MainWindow::init() {
-    if (!Platform::init()) Logger::logError("PLATFORM", "No se pudo inicializar el vídeo.");
-    GraphicsDevice::init();
+    g_hwnd = WindowUtil::create(kClassName, kWindowTitle, WindowProc, kWindowWidth, kWindowHeight);
+    WindowUtil::setIcon(g_hwnd, ResourceUtil::loadIcon(IDI_ICON1));
+
+    GraphicsDevice::init(g_hwnd);
     AssetTexture::load("sprites/ui/logo.png", g_logo); // el logo es opcional: si falla solo se registra
-    InputHandler::init();
+    InputHandler::init(g_hwnd);
+
+    ShowWindow(g_hwnd, SW_SHOWDEFAULT);
+    UpdateWindow(g_hwnd);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;                                   // sin imgui.ini en disco
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;        // el mando navega los menús
-    io.DisplaySize = ImVec2(static_cast<float>(GraphicsDevice::width()), static_cast<float>(GraphicsDevice::height()));
     GuiStyle::applyTheme();
-    ImGuiSoft::init();
+    ImGui_ImplWin32_Init(g_hwnd);
+    ImGui_ImplDX11_Init(GraphicsDevice::device(), GraphicsDevice::context());
 
     SessionManager::engine().init(GraphicsDevice::device());
     SessionManager::engine().setData(DatabaseManager::loadGameData());
 }
 
 void MainWindow::cleanup() {
-    InputHandler::setMouseCapture(false);
+    InputHandler::setMouseCapture(g_hwnd, false); // devuelve el cursor al sistema
     SessionManager::engine().cleanup();
     g_logo.srv.Reset();
 
     // ImGui debe cerrarse ANTES de liberar el dispositivo D3D.
     if (ImGui::GetCurrentContext()) {
-        ImGuiSoft::shutdown();
+        ImGui_ImplDX11_Shutdown();
+        ImGui_ImplWin32_Shutdown();
         ImGui::DestroyContext();
     }
     GraphicsDevice::cleanup();
-    Platform::shutdown();
 }
 
 void MainWindow::run() {
     GameEngine& engine = SessionManager::engine();
     TimeUtil::FrameTimer timer;
-    TimeUtil::FrameTimer rescanClock;
     int redrawFrames = 2; // frames pendientes de dibujar cuando no hay animación continua
     bool wasPlaying = false;
     if (UpdateManager::active()) g_state = GameState::UPDATING; // con una actualización pendiente, es lo único que se muestra
@@ -135,16 +233,16 @@ void MainWindow::run() {
     const ImTextureID logoId = (ImTextureID)(intptr_t)g_logo.srv.Get();
 
     for (bool done = false; !done;) {
-        Platform::pumpEvents();
-        if (Platform::quitRequested()) done = true;
+        MSG msg;
+        while (PeekMessage(&msg, nullptr, 0U, 0U, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) done = true;
+            TranslateMessage(&msg);
+            DispatchMessage(&msg);
+            if (msg.message != WM_INPUT) redrawFrames = 2; // los informes del mando no obligan a redibujar
+        }
         if (done) break;
         CrashUtil::heartbeat();
 
-        {   // la consola no avisa de mandos conectados o desconectados: se vuelve a buscar cada segundo
-            static double sinceScan = 0.0;
-            sinceScan += rescanClock.tick(1.0f);
-            if (sinceScan >= kDeviceRescanSeconds) { sinceScan = 0.0; InputHandler::onDeviceChange(); }
-        }
         InputHandler::refreshDevices();
 
         // Al entrar/salir del juego cambia quién lee el mando: el juego (InputHandler) o la interfaz (GuiInput).
@@ -154,10 +252,10 @@ void MainWindow::run() {
             else GuiInput::suppress();
             wasPlaying = playing;
         }
-        InputHandler::setMouseCapture(playing);
+        InputHandler::setMouseCapture(g_hwnd, playing);
 
         // En los menús el mando también maneja la interfaz: solo se redibuja si algo cambió.
-        if (!playing && InputHandler::hasGamepad() && GuiInput::pollChanged()) redrawFrames = 2;
+        if (!playing && g_focused && InputHandler::hasGamepad() && GuiInput::pollChanged()) redrawFrames = 2;
 
         // El dispositivo activo cambió (mando conectado o desconectado, o cambio de uso): redibujar las ayudas.
         if (const InputDevice device = InputHandler::activeDevice(); device != shownDevice) {
@@ -170,7 +268,7 @@ void MainWindow::run() {
             // Con un mando conectado se despierta cada kMenuPollMs para leerlo: Windows no avisa de
             // las pulsaciones de los mandos Xbox (XInput).
             CrashUtil::idle();
-            std::this_thread::sleep_for(std::chrono::duration<double>(InputHandler::hasGamepad() ? kMenuPollSeconds : 0.25));
+            WindowUtil::waitForMessages((g_focused && InputHandler::hasGamepad()) ? kMenuPollMs : INFINITE);
             timer.reset(); // el tiempo dormido no cuenta como dt
             continue;
         }
@@ -245,7 +343,8 @@ void MainWindow::run() {
         const auto hitchRendered = HitchClock::now();
 
         CrashUtil::stage("fotograma: interfaz");
-        ImGuiSoft::newFrame();
+        ImGui_ImplDX11_NewFrame();
+        ImGui_ImplWin32_NewFrame();
         if (g_state != GameState::PLAYING) GuiInput::feed();
         ImGui::NewFrame();
         // El ESC que acaba de pausar el juego no debe llegar también al menú de pausa (la cerraría al instante).
@@ -357,7 +456,7 @@ void MainWindow::run() {
         GuiInput::endFrame();
 
         ImGui::Render();
-        ImGuiSoft::renderDrawData(ImGui::GetDrawData());
+        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
         CrashUtil::stage("fotograma: presentar");
         const auto hitchGui = HitchClock::now();
         GraphicsDevice::present();
@@ -377,6 +476,7 @@ void MainWindow::run() {
             CrashUtil::note("pantalla %.0f -> %.0f", static_cast<double>(prevState), static_cast<double>(g_state));
             redrawFrames = 2;
             if (prevState == GameState::PAUSED && (g_state == GameState::INVENTORY || g_state == GameState::POKEMON || g_state == GameState::POKEDEX || g_state == GameState::TYPES || g_state == GameState::MAP || g_state == GameState::PLAYER)) g_backState = GameState::PAUSED;
+            g_fullscreen.set(g_hwnd, isFullscreen(g_state));
             if (isInGame(prevState) && !isInGame(g_state)) { SessionManager::saveCurrent(); engine.silence(); } // salir al menú guarda la partida y apaga la radio
         } else if (redrawFrames > 0) {
             --redrawFrames;
