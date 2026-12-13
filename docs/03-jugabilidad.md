@@ -1,6 +1,10 @@
-[← Volver al índice](../README.md)
-
 # Jugabilidad
+
+> Captura, cofres, recursos, cultivos, inventario, ciclo día y noche y HUD.
+
+`Documentación / El juego`
+
+---
 
 Todos los valores indicados proceden del código actual (versión 0.0.2) y de los datos de prueba de la base de datos. El juego está en desarrollo: el mundo es una zona de pruebas.
 
@@ -131,11 +135,8 @@ Aspecto por rareza: común (tapa de madera), raro (azul, 10 chispas), épico (mo
 - **Menú principal:** CARGAR PARTIDA (solo si hay partidas), NUEVA PARTIDA, VOLVER AL TÍTULO.
 - **Pausa:** CONTINUAR, CONTROLES, MENU PRINCIPAL.
 
-Más información en [Guardado de partidas](guardado.md).
+Más información en [Guardado de partidas](06-guardado.md).
 
----
-
-[← Volver al índice](../README.md) · Anterior: [Controles](controles.md) · Siguiente: [Guardado de partidas](guardado.md)
 
 ## Pokémon debilitados y PC
 - Un pokémon sin PS sale en gris (equipo, PC y HUD) y no se puede sacar. Si el acompañante cae, vuelve a su bola y sale el siguiente disponible; si todo el equipo está debilitado, el jugador vuelve al inicio y el equipo se cura.
@@ -159,3 +160,25 @@ Hacha (`44`), pico (`45`) y caña (`47`) tienen un modelo por nivel: `assets/mod
 
 ## Vitaminas y chapas en el menú Pokémon
 En la ficha, bajo los EVs, aparecen los botones de Vitamina, Chapa plata y Chapa dorada de la mochila: se elige uno y se pulsa el botón de la estadística (+IV / TOPE); la dorada actúa al pulsarla. La zanahoria y la patata se siembran tal cual (sin semillas).
+
+## Madera y cultivo de árboles
+- Existe un único material, **Madera**. Los árboles de la base y los del mundo la dan en cantidades distintas según la especie (de 2 a 8 unidades por tala).
+- La parcela de árboles empieza con el roble. Al subir su nivel se desbloquean más especies para plantar: pino y abedul (nivel 2), cerezo y manzano (3), palmera y platanera (4), acacia (5) y árbol de la jungla (6). Funciona igual que la mina.
+- Las Honorballs de regalo de la tienda se entregan juntas y el aviso muestra la cantidad total recibida.
+- Al elegir inicial, la pantalla muestra el nombre de cada opción y el aviso final confirma cuál elegiste.
+
+## Estatua de legendarios
+
+- En el punto de inicio hay una estatua. Con la acción de interactuar se elige un legendario (Q/E o L1/R1) y se invoca.
+- El legendario queda fijo en una zona de combate y ataca con zonas visibles en el suelo: círculos sobre el compañero, ondas alrededor del legendario y haces hacia el compañero.
+- El compañero sigue al jugador, que se mueve para esquivar las zonas.
+- Los movimientos del compañero se eligen en un menú de cuatro: teclas 1 a 4, Q/E para recorrer y R para lanzar el elegido; en mando, L1/R1 y triángulo. Los de estado levantan un escudo breve; los de daño tienen enfriamiento.
+- Al quedar con poca vida el legendario se rinde y se puede capturar con el flujo normal.
+
+## Entrenadores iniciales
+
+Cada entrenador recoge una sola starterball. El plazo de llegada solo corre mientras la máquina está cerca del jugador, así que no se consumen iniciales sin entrenador visible.
+
+---
+
+Anterior: [Controles](02-controles.md)  |  [Índice](../README.md)  |  Siguiente: [Combate y movimientos](04-combate.md)

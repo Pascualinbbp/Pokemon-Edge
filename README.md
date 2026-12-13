@@ -1,68 +1,43 @@
-# Pokemon Edge
+# Pokemon Edge (PS4)
 
-Juego Pokémon en 3D para Windows, escrito en C++17 con un motor propio sobre DirectX 11 e interfaz Dear ImGui.
-Exploras un mundo con ciclo de día y noche, apuntas y lanzas Pokéballs para capturar, abres cofres y recolectas materiales. La partida se guarda automáticamente.
+Juego Pokémon en 3D para PlayStation 4 con motor propio en C++17. Documentación del proyecto.
 
-- **Versión actual:** 0.0.2
-- **Autor:** [Pascualinbbp](https://github.com/Pascualinbbp)
-- **Repositorio:** https://github.com/Pascualinbbp/Pokemon-Edge
-- **Plataforma:** Windows 10/11 (64 bits)
+## Documentación
 
----
 
-## Descarga
+### Primeros pasos
 
-> **[⬇ Descargar la última versión (PokemonEdge.zip)](https://github.com/Pascualinbbp/Pokemon-Edge/releases/latest/download/PokemonEdge.zip)**
-
-Este enlace descarga directamente el ZIP del *latest release*. Todas las versiones están en la [página de Releases](https://github.com/Pascualinbbp/Pokemon-Edge/releases).
-
-**Instalación rápida**
-
-1. Descarga `PokemonEdge.zip` con el enlace de arriba.
-2. Extrae el contenido en una carpeta con permisos de escritura (por ejemplo, `Documentos\Pokemon Edge`).
-3. Ejecuta `PokemonEdge.exe`.
-
-Más detalles en [Instalación](docs/instalacion.md).
-
----
-
-## Índice de la documentación
-
-| Apartado | Contenido |
+| Documento | Contenido |
 |---|---|
-| [Instalación](docs/instalacion.md) | Requisitos, descarga, primer arranque, carpetas y desinstalación |
-| [Controles](docs/controles.md) | Teclado y ratón, mando de Xbox y de PlayStation |
-| [Jugabilidad](docs/jugabilidad.md) | Captura, cofres, recursos, inventario, día y noche, HUD |
-| [Guardado de partidas](docs/guardado.md) | Ranuras, autoguardado y formato del archivo |
-| [Actualizaciones](docs/actualizaciones.md) | Cómo se actualiza el juego automáticamente |
-| [Base de datos](docs/base-de-datos.md) | Tablas, scripts SQL, datos iniciales y cifrado |
-| [Arquitectura](docs/arquitectura.md) | Visión general, capas, flujo de arranque y bucle principal |
-| [Motor de juego](docs/motor.md) | Física, escena, cámara, jugador, captura y render 3D |
-| [Interfaz (GUI)](docs/interfaz.md) | Estados, componentes, entrada y estilo |
-| [Compilación y releases](docs/compilacion.md) | Dependencias, GitHub Actions y publicación de versiones |
-| [Referencia de archivos](docs/referencia-archivos.md) | Qué hace cada archivo del proyecto |
+| [Instalación](docs/01-instalacion.md) | Requisitos, descarga, primer arranque, carpetas y desinstalación. |
+| [Controles](docs/02-controles.md) | Teclado y ratón, mando de Xbox y mando de PlayStation. |
 
----
+### El juego
 
-## Estructura del repositorio
+| Documento | Contenido |
+|---|---|
+| [Jugabilidad](docs/03-jugabilidad.md) | Captura, cofres, recursos, cultivos, inventario, ciclo día y noche y HUD. |
+| [Combate y movimientos](docs/04-combate.md) | Combate por turnos, daño, orden de acción, experiencia y progresión de niveles. |
+| [Pokémon: estadísticas, niveles y movimientos](docs/05-pokemon.md) | Estadísticas base, franjas de nivel por etapa, evolución, Tyrogue y aprendizaje de movimientos. |
+| [Guardado de partidas](docs/06-guardado.md) | Ranuras, autoguardado y formato del archivo. |
+| [Actualizaciones](docs/07-actualizaciones.md) | Cómo se actualiza el juego automáticamente. |
+| [Radio](docs/08-radio.md) | Emisoras, formato de audio y emisión continua. |
 
-```
-Pokemon Edge
-├── .github/workflows/build-release.yml   # CI: compila y publica el release
-├── app/
-│   ├── daos/        # Acceso a la base de datos
-│   ├── data/        # Base de datos, icono y logo
-│   ├── engine/      # Motor: core, physics, render, world
-│   ├── gui/         # Interfaz: components, style, window
-│   ├── managers/    # Coordinación de la aplicación
-│   ├── models/      # Estructuras de datos
-│   └── utils/       # Utilidades: core, data, graphics, input, network
-├── docs/            # Esta documentación
-├── dependencies.json
-├── release_config.json
-├── resources.rc
-├── main.cpp
-└── README.md
-```
+### Diseño técnico
 
-Para la descripción completa consulta [Arquitectura](docs/arquitectura.md) y [Referencia de archivos](docs/referencia-archivos.md).
+| Documento | Contenido |
+|---|---|
+| [Arquitectura](docs/10-arquitectura.md) | Capas, flujo de arranque y bucle principal. |
+| [Motor de juego](docs/11-motor.md) | Física, escena, cámara, jugador y captura. |
+| [Render 3D](docs/12-render.md) | Lista de dibujo, sombras, niveles de detalle y rendimiento. |
+| [Interfaz](docs/13-interfaz.md) | Estados, componentes, entrada y estilo. |
+
+### Datos y construcción
+
+| Documento | Contenido |
+|---|---|
+| [Base de datos](docs/20-base-de-datos.md) | Tablas, scripts SQL, datos iniciales y cifrado. |
+| [Historial de la base de datos](docs/21-historial-base-de-datos.md) | Cambios de esquema y de datos por versión. |
+| [Compilación y releases](docs/30-compilacion.md) | Dependencias, GitHub Actions y publicación. |
+| [Versión PS4](docs/31-ps4.md) | Capa de plataforma, render por software, build y pruebas. |
+| [Referencia de archivos](docs/32-referencia-archivos.md) | Qué hace cada archivo del proyecto. |

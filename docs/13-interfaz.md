@@ -1,6 +1,10 @@
-[← Volver al índice](../README.md)
+# Interfaz
 
-# Interfaz (GUI)
+> Estados, componentes, entrada y estilo.
+
+`Documentación / Diseño técnico`
+
+---
 
 Código en `app/gui/`: `window`, `components`, `style` y `gameState.hpp`.
 
@@ -47,7 +51,7 @@ Detalles:
 
 - El cursor se oculta y se bloquea solo mientras se juega, con Raw Input para el ratón.
 - Al entrar o salir de la partida cambia quién lee el mando (`InputHandler` en juego, `GuiInput` en menús).
-- Windows avisa de cambios de dispositivos (`WM_DEVICECHANGE`); se vuelve a buscar mandos una vez por iteración y otra tras 1 s (el driver puede tardar).
+- Se vuelve a buscar mando una vez por segundo.
 - Al perder el foco se pausa el juego y se sueltan las teclas.
 - El swap chain solo se redimensiona al terminar de arrastrar el borde de la ventana.
 
@@ -78,8 +82,8 @@ Cada componente tiene una función `render(...)` que recibe el estado y devuelve
 
 ## Autoguardado y aviso
 
-`MainWindow` lleva el temporizador de autoguardado (cada 30 s; primero a los 10 s) y la opacidad del aviso `Guardando...`, que se pasa al HUD. Ver [Guardado de partidas](guardado.md).
+`MainWindow` lleva el temporizador de autoguardado (cada 30 s; primero a los 10 s) y la opacidad del aviso `Guardando...`, que se pasa al HUD. Ver [Guardado de partidas](06-guardado.md).
 
 ---
 
-[← Volver al índice](../README.md) · Anterior: [Motor de juego](motor.md) · Siguiente: [Compilación y releases](compilacion.md)
+Anterior: [Render 3D](12-render.md)  |  [Índice](../README.md)  |  Siguiente: [Base de datos](20-base-de-datos.md)

@@ -1,6 +1,10 @@
-[← Volver al índice](../README.md)
-
 # Referencia de archivos
+
+> Qué hace cada archivo del proyecto.
+
+`Documentación / Datos y construcción`
+
+---
 
 ## Raíz
 
@@ -11,7 +15,7 @@
 | `release_config.json` | Configuración del release y de `version.json` |
 | `dependencies.json` | Dependencias externas descargadas al compilar |
 | `resources.rc` | Recursos incrustados (base de datos e icono) |
-| `.gitignore` | Ignora `/testing`, `*.ini`, `*.exe`, `*.py` |
+| `.gitignore` | Ignora `/testing`, `*.ini`, `*.pkg`, `build/` |
 | `.github/workflows/build-release.yml` | Compilación y publicación del release |
 
 ## `app/managers`
@@ -43,13 +47,13 @@
 | Archivo | Descripción |
 |---|---|
 | `daoRow.hpp` | Lectura de columnas compartida (`text`, `integer`, `real`) |
-| `itemDao.hpp`, `materialDao.hpp`, `rewardDao.hpp`, `abilityDao.hpp`, `radioDao.hpp`, `resourceNodeDao.hpp`, `typeDao.hpp`… | Consultas SQL de cada tabla. Ver [Base de datos](base-de-datos.md) |
+| `itemDao.hpp`, `materialDao.hpp`, `rewardDao.hpp`, `abilityDao.hpp`, `radioDao.hpp`, `resourceNodeDao.hpp`, `typeDao.hpp`… | Consultas SQL de cada tabla. Ver [Base de datos](20-base-de-datos.md) |
 
 ## `app/data`
 
 | Archivo | Descripción |
 |---|---|
-| `db/pokemonEdge.db` | Base de datos SQLite de desarrollo (se incrusta cifrada en el `.exe`) |
+| `db/pokemonEdge.db` | Base de datos SQLite de desarrollo (se empaqueta en el `.pkg`) |
 | `icon.ico` | Icono de la aplicación (incrustado) |
 | `logo.png` | Logo de la pantalla de título |
 
@@ -82,7 +86,7 @@
 | `world/inventory.hpp` | Inventario |
 | `world/dayCycle.hpp` | Ciclo de día y noche |
 
-Ver [Motor de juego](motor.md).
+Ver [Motor de juego](11-motor.md).
 
 ## `app/gui`
 
@@ -96,7 +100,7 @@ Ver [Motor de juego](motor.md).
 | `components/*.hpp` | Pantallas: título, menú, ranuras, carga, HUD, pausa, controles |
 | `style/*.hpp` | Paleta, maquetación, dibujo y ayudas de controles |
 
-Ver [Interfaz (GUI)](interfaz.md).
+Ver [Interfaz (GUI)](13-interfaz.md).
 
 ## `app/utils`
 
@@ -105,7 +109,6 @@ Ver [Interfaz (GUI)](interfaz.md).
 | `core` | `fileUtil.hpp` | Operaciones de archivos (sin registrar errores) |
 | | `loggerUtil.hpp` | Log a consola y a `app/logs/app.log` |
 | | `pathsUtil.hpp` | Única definición de rutas, URLs y programas externos |
-| | `processUtil.hpp` | Lanzar un programa oculto |
 | | `randomUtil.hpp` | Aleatorios y elección por pesos |
 | | `resourceIds.h` / `resourceUtil.hpp` | IDs y carga de recursos incrustados |
 | | `stringUtil.hpp` | Formato sin reservas, comillas y unión para PowerShell |
@@ -116,14 +119,9 @@ Ver [Interfaz (GUI)](interfaz.md).
 | | `sqliteUtil.hpp` | Consultas SELECT con conexión única |
 | `graphics` | `d3dUtil.hpp` | Comprobación de HRESULT, buffers y compilación de shaders |
 | | `imageUtil.hpp` / `.cpp` | Decodificación de imágenes |
-| | `windowUtil.hpp` | Ventana, espera pasiva y pantalla completa |
-| `input` | `cursorUtil.hpp` | Ocultar y bloquear el cursor |
 | | `gamepadState.hpp` | Estado normalizado de un mando y zona muerta |
-| | `rawInputUtil.hpp` | Raw Input de Windows |
-| | `xinputUtil.hpp` | Mandos XInput |
-| | `hidGamepadUtil.hpp` | Mandos PlayStation por HID |
-| `network` | `httpUtil.hpp` | Peticiones GET con WinHTTP |
-| | `updateUtil.hpp` | Versiones y script de actualización |
+| `network` | `httpUtil.hpp` | Peticiones GET (sceHttp en PS4, curl en PC de pruebas) |
+| | `updateUtil.hpp` | Versiones y descarga del .pkg |
 
 ## Carpetas no versionadas
 
@@ -134,4 +132,4 @@ Ver [Interfaz (GUI)](interfaz.md).
 
 ---
 
-[← Volver al índice](../README.md) · Anterior: [Compilación y releases](compilacion.md)
+Anterior: [Versión PS4](31-ps4.md)  |  [Índice](../README.md)  |  Siguiente: -
