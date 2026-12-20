@@ -19,10 +19,12 @@ namespace UpdateComponent {
         inline const char* phaseText(UpdateManager::Phase phase) {
             switch (phase) {
                 case UpdateManager::Phase::DOWNLOADING: return "Descargando actualización...";
-                case UpdateManager::Phase::EXTRACTING:  return "Descomprimiendo archivos...";
-                case UpdateManager::Phase::INSTALLING:  return "Instalando...";
-                case UpdateManager::Phase::RESTARTING:  return "Reiniciando...";
+                case UpdateManager::Phase::READY:       return "Actualización descargada";
                 case UpdateManager::Phase::FAILED:      return "No se pudo actualizar";
+#if defined(__ORBIS__)
+                case UpdateManager::Phase::CHECKING:    return "Buscando actualización...";
+                case UpdateManager::Phase::LATEST:      return "Ya tienes la última versión";
+#endif
                 default:                                return "";
             }
         }
@@ -59,19 +61,25 @@ namespace UpdateComponent {
             return;
         }
 
-        const bool failed = update.phase == UpdateManager::Phase::FAILED;
+        const bool error = update.phase == UpdateManager::Phase::FAILED;
+#if defined(__ORBIS__)
+        const bool failed = error || update.phase == UpdateManager::Phase::LATEST; // pantallas que solo informan y se cierran con CONTINUAR
+#else
+        const bool failed = error;
+#endif
+        const bool ready = update.phase == UpdateManager::Phase::READY;
         GuiLayout::beginAt(0.28f);
         GuiLayout::centeredText("ACTUALIZANDO");
         GuiLayout::gap(GuiLayout::GAP_LARGE);
 
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        detail::spinner(ImGui::GetWindowDrawList(), ImVec2(p.x + ImGui::GetWindowSize().x * 0.5f, p.y + 40.0f), !failed);
+        detail::spinner(ImGui::GetWindowDrawList(), ImVec2(p.x + ImGui::GetWindowSize().x * 0.5f, p.y + 40.0f), !failed && !ready);
         ImGui::Dummy(ImVec2(0.0f, 90.0f));
 
-        GuiLayout::centeredText(detail::phaseText(update.phase), failed ? GuiStyle::DANGER : GuiStyle::FOREGROUND);
+        GuiLayout::centeredText(detail::phaseText(update.phase), error ? GuiStyle::DANGER : GuiStyle::FOREGROUND);
         GuiLayout::gap(GuiLayout::GAP_SMALL);
 
-        if (!failed) {
+        if (!failed && !ready) {
             detail::bar(update.progress);
             GuiLayout::gap(GuiLayout::GAP_SMALL);
             GuiLayout::centeredText("Progreso total", GuiStyle::MUTED);
@@ -79,6 +87,12 @@ namespace UpdateComponent {
         }
         if (!update.message.empty()) GuiLayout::centeredText(update.message.c_str(), failed ? GuiStyle::MUTED : GuiStyle::FOREGROUND);
 
+        if (ready) {
+            GuiLayout::gap(GuiLayout::GAP_SMALL);
+            GuiLayout::centeredText("Instálala en Ajustes de depuración > Instalador de paquetes (GoldHEN) y reinicia el juego.", GuiStyle::MUTED);
+            GuiLayout::gap(GuiLayout::GAP_LARGE);
+            if (GuiLayout::menuButton("CONTINUAR")) UpdateManager::report(UpdateManager::Phase::IDLE);
+        }
         if (failed) {
             GuiLayout::gap(GuiLayout::GAP_LARGE);
             if (GuiLayout::menuButton("CONTINUAR")) UpdateManager::report(UpdateManager::Phase::IDLE);
