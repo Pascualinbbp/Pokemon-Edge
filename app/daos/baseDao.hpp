@@ -34,7 +34,7 @@ class BaseDao {
             type.name = DaoRow::text(row, "name");
             type.description = DaoRow::text(row, "description");
             const std::string& role = DaoRow::text(row, "role");
-            type.role = role == "TREE" ? StationType::Role::TREE : role == "MINE" ? StationType::Role::MINE : StationType::Role::CROP;
+            type.role = role == "TREE" ? StationType::Role::TREE : role == "MINE" ? StationType::Role::MINE : role == "INCUBATOR" ? StationType::Role::INCUBATOR : StationType::Role::CROP;
             type.skillId = DaoRow::integer(row, "skill_id");
             type.size = DaoRow::real(row, "size");
             type.slotSize = DaoRow::real(row, "slot_size");

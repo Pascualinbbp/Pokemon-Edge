@@ -20,7 +20,7 @@ namespace BuildComponent {
         const Base::BuildState& build = engine.buildState();
 
         constexpr float PANEL_W = 270.0f, CARD_H = 124.0f, GAP = 8.0f, MARGIN = 14.0f;
-        const int count = static_cast<int>(tools.size()) + 1; // + retirar
+        const int count = static_cast<int>(tools.size()) + 2; // + retirar + mover
         const float panelH = 58.0f + count * (CARD_H + GAP) + 6.0f;
         const ImVec2 p0(MARGIN, MARGIN), p1(MARGIN + PANEL_W, MARGIN + (std::min)(panelH, screen.y - 2.0f * MARGIN));
         GuiCards::panel(dl, p0, p1);
@@ -28,17 +28,20 @@ namespace BuildComponent {
 
         int selected = -1;
         for (int i = 0; i < count; ++i) {
-            const bool removeCard = i == count - 1;
-            const float x = p0.x + 10.0f, y = p0.y + 46.0f + i * (CARD_H + GAP), w = PANEL_W - 20.0f, h = removeCard ? 52.0f : CARD_H;
+            const bool moveCard = i == count - 1, removeCard = i == count - 2;
+            const float x = p0.x + 10.0f, y = p0.y + 46.0f + i * (CARD_H + GAP), w = PANEL_W - 20.0f, h = (removeCard || moveCard) ? 52.0f : CARD_H;
             ImGui::SetCursorScreenPos(ImVec2(x, y));
             ImGui::PushID(i);
             const bool clicked = ImGui::InvisibleButton("##tool", ImVec2(w, h));
             const bool hovered = ImGui::IsItemHovered();
             ImGui::PopID();
-            const bool current = static_cast<int>(build.tool) == i;
+            const bool current = static_cast<int>(build.tool) == (moveCard ? i : i);
             dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), hovered ? IM_COL32(70, 70, 96, 255) : GuiStyle::SURFACE, 10.0f);
             if (current) dl->AddRect(ImVec2(x - 1.0f, y - 1.0f), ImVec2(x + w + 1.0f, y + h + 1.0f), GuiCards::SELECT, 11.0f, 0, 2.5f);
-            if (removeCard) {
+            if (moveCard) {
+                GuiCards::centeredText(dl, ImVec2(x + w * 0.5f, y + 18.0f), IM_COL32(150, 200, 255, 255), "Mover / girar", 0.9f);
+                GuiCards::centeredText(dl, ImVec2(x + w * 0.5f, y + 38.0f), GuiStyle::MUTED, "clic para coger, clic para dejar (R gira)", 0.7f);
+            } else if (removeCard) {
                 GuiCards::centeredText(dl, ImVec2(x + w * 0.5f, y + 18.0f), IM_COL32(240, 130, 130, 255), "Retirar (devuelve la mitad)", 0.9f);
                 GuiCards::centeredText(dl, ImVec2(x + w * 0.5f, y + 38.0f), GuiStyle::MUTED, "clic en lo construido", 0.75f);
             } else {

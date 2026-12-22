@@ -9,6 +9,7 @@
 #include "../gameState.hpp"
 #include "../style/guiCards.hpp"
 #include "../style/guiStyle.hpp"
+#include "../style/icons/hudIcons.hpp"
 #include "../style/icons/itemIcon.hpp"
 #include "../style/icons/typeIcons.hpp"
 #include "../../engine/core/gameEngine.hpp"
@@ -416,18 +417,26 @@ namespace BattleComponent {
                     }
                 }
                 bool infoClicked = false;
-                { // megaevolución y teracristalización: se marcan aquí y se aplican con el movimiento que se elija
-                    const float bw = 96.0f, bh = 30.0f;
-                    float bx = menuLeft - bw - 16.0f;
-                    if (battle->canMega(slot)) {
-                        ImGui::SetCursorScreenPos(ImVec2(bx, top));
-                        if (GuiCards::button("##mega", s.wantMega ? "MEGA: SÍ" : "MEGA", ImVec2(bw, bh), true, s.wantMega ? IM_COL32(220, 150, 40, 255) : IM_COL32(110, 80, 150, 255))) s.wantMega = !s.wantMega;
-                        bx -= bw + 8.0f;
-                    }
-                    if (battle->canTera(slot)) {
-                        ImGui::SetCursorScreenPos(ImVec2(bx, top));
-                        if (GuiCards::button("##tera", s.wantTera ? "TERA: SÍ" : "TERA", ImVec2(bw, bh), true, s.wantTera ? IM_COL32(60, 190, 200, 255) : IM_COL32(60, 110, 140, 255))) s.wantTera = !s.wantTera;
-                    }
+                { // megaevolución y teracristalización: botones redondos, centrados en vertical junto a los movimientos; se marcan y se aplican con el movimiento que se elija
+                    const float diameter = 58.0f, radius = diameter * 0.5f;
+                    const float centerX = menuLeft - radius - 16.0f, centerY = top + (4.0f * h + 3.0f * gap) * 0.5f;
+                    const bool mega = battle->canMega(slot), tera = battle->canTera(slot);
+                    const int count = (mega ? 1 : 0) + (tera ? 1 : 0);
+                    int index = 0;
+                    const auto roundButton = [&](const char* id, ImTextureID icon, bool& marked, ImU32 accent) {
+                        const float y = centerY + (static_cast<float>(index) - (count - 1) * 0.5f) * (diameter + 12.0f);
+                        ++index;
+                        ImGui::SetCursorScreenPos(ImVec2(centerX - radius, y - radius));
+                        if (ImGui::InvisibleButton(id, ImVec2(diameter, diameter))) marked = !marked;
+                        const bool over = ImGui::IsItemHovered();
+                        ImDrawList* bdl = ImGui::GetWindowDrawList();
+                        const ImVec2 c(centerX, y);
+                        bdl->AddCircleFilled(c, radius + 3.0f, marked ? accent : IM_COL32(20, 22, 32, 200), 40);
+                        bdl->AddImage(icon, ImVec2(c.x - radius, c.y - radius), ImVec2(c.x + radius, c.y + radius), ImVec2(0, 0), ImVec2(1, 1), marked || over ? IM_COL32(255, 255, 255, 255) : IM_COL32(255, 255, 255, 170));
+                        if (marked) bdl->AddCircle(c, radius + 3.0f, IM_COL32(255, 255, 255, 255), 40, 2.5f);
+                    };
+                    if (mega) roundButton("##mega", HudIcons::texture("sprites/ui/mega.png"), s.wantMega, IM_COL32(220, 150, 40, 255));
+                    if (tera) roundButton("##tera", HudIcons::texture("sprites/ui/tera.png"), s.wantTera, IM_COL32(60, 190, 200, 255));
                 }
                 for (int i = 0; i < MoveRules::MAX_KNOWN && !struggle && !committed; ++i) {
                     const float x = menuLeft, y = top + static_cast<float>(i) * (h + gap);

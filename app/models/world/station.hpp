@@ -27,7 +27,7 @@ struct StationOutput {
 
 // Un tipo de estación: parcela de cultivo, parcela de árboles o mina.
 struct StationType {
-    enum class Role { CROP, TREE, MINE };
+    enum class Role { CROP, TREE, MINE, INCUBATOR };
     int id = -1;
     std::string name;
     std::string description;
@@ -44,8 +44,8 @@ struct StationType {
 
     int maxLevel() const { return static_cast<int>(levels.size()); }
     const StationLevel* at(int level) const { return level >= 1 && level <= maxLevel() ? &levels[static_cast<size_t>(level - 1)] : nullptr; }
-    int maxSlots() const { int slots = 1; for (const StationLevel& l : levels) slots = slots < l.slots ? l.slots : slots; return slots; }
-    bool plants() const { return role != Role::MINE; } // se siembra (cultivos y árboles) en lugar de extraer
+    int maxSlots() const { if (role == Role::INCUBATOR) return 0; int slots = 1; for (const StationLevel& l : levels) slots = slots < l.slots ? l.slots : slots; return slots; }
+    bool plants() const { return role == Role::CROP || role == Role::TREE; } // se siembra (cultivos y árboles) en lugar de extraer
 };
 
 // Un nivel de la base: cuántos pokémon trabajan en ella, cuántas estaciones de cada tipo caben y lo que cuesta llegar a él.
